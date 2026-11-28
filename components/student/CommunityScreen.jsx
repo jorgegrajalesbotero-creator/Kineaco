@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Award, Flame, Lock, Megaphone, Shirt, Sparkles, Trash2, Trophy, User, Users } from "lucide-react";
+import { Award, Flame, Lock, Megaphone, Pencil, Pin, Shirt, Sparkles, Trash2, Trophy, User, Users } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { signedAvatarUrls } from "@/lib/avatars";
 import { tr } from "@/lib/i18n";
 import { PET_STATES } from "@/lib/chameleon";
 import { Chameleon } from "@/components/ui/Chameleon";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { HIGHLIGHT_LABEL, PET_LEVELS, REACTIONS, challengePct, createPost, deletePost, loadChallenges, loadFeed, loadMembership, loadMyPet, loadPosts, react, setHighlight, setMembership, todayExercises } from "@/lib/community";
+import { challengePct, challengeUnit, createPost, deletePost, HIGHLIGHT_LABEL, loadChallenges, loadFeed, loadMembership, loadMyPet, loadPosts, PET_LEVELS, react, REACTIONS, setHighlight, setMembership, todayExercises, updatePost } from "@/lib/community";
 import { PET_ITEMS, cleanOutfit, inSeason, progressText } from "@/lib/petItems";
 import { PetCloset } from "@/components/student/PetCloset";
 import { setMyOutfit } from "@/lib/myPet";
+import { ReadMore } from "@/components/ui/ReadMore";
+import { MenuButton } from "@/components/ui/MenuButton";
 import { ChallengeManager } from "@/components/coach/ChallengeManager";
 
 // Comunidad de su coach: mascotas, ejercicio destacado, constancia, retos y reacciones con un toque.
@@ -160,9 +162,10 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
                   <p className="text-ink text-sm font-semibold flex items-center gap-1.5"><Trophy size={15} className="text-accent" /> {c.title}</p>
                   <span className={`text-[11px] shrink-0 ${pct >= 100 ? "text-accent font-semibold" : "text-muted"}`}>{pct >= 100 ? tr("¡Logrado!") : ended ? tr("Terminó") : `${pct}%`}</span>
                 </div>
+                {c.description && <ReadMore text={c.description} className="text-soft text-sm mt-1.5" />}
                 <div className="h-2 rounded-full bg-field mt-2 overflow-hidden"><div className="h-full bg-accent rounded-full transition-all" style={{ width: `${pct}%` }} /></div>
                 <p className="text-muted text-[11px] mt-1.5">
-                  {tr("{p0} de {p1} {p2}", { p0: c.progress, p1: c.target, p2: c.kind === "series" ? tr("series") : tr("entrenamientos") })}
+                  {tr("{p0} de {p1} {p2}", { p0: c.progress, p1: c.target, p2: tr(challengeUnit(c.kind, c.target)) })}
                   {" · "}{tr("{p0} en la comunidad", { p0: c.members })}
                   {Number(c.mine) > 0 ? ` · ${tr("usted aportó {p0}", { p0: c.mine })}` : ""}
                 </p>
@@ -236,7 +239,24 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
 function PostsBox({ posts, feed, userId, staff, onChange }) {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(null); // { id, body }
   const byId = new Map((feed || []).map((m) => [m.user_id, m]));
+
+  const saveEdit = async () => {
+    if (!editing.body.trim()) return;
+    setSaving(true);
+    const { error } = await updatePost(supabase, editing.id, { body: editing.body.trim(), edited_at: new Date().toISOString() });
+    setSaving(false);
+    if (error) return alert("No se pudo guardar. ¿Ya se corrió el SQL nuevo en Supabase?");
+    setEditing(null);
+    onChange?.();
+  };
+
+  const togglePin = async (p) => {
+    const { error } = await updatePost(supabase, p.id, { pinned: !p.pinned });
+    if (error) return alert("No se pudo fijar. ¿Ya se corrió el SQL nuevo en Supabase?");
+    onChange?.();
+  };
 
   const publish = async () => {
     if (!text.trim()) return;
@@ -262,8 +282,8 @@ function PostsBox({ posts, feed, userId, staff, onChange }) {
       <p className="text-ink text-sm font-medium flex items-center gap-1.5 mb-3"><Megaphone size={15} className="text-accent" /> {tr("Avisos del coach")}</p>
       {staff && (
         <div className="mb-3">
-          <textarea value={text} maxLength={500} rows={2} onChange={(e) => setText(e.target.value)} placeholder="Escriba un aviso para la comunidad (ej: «Esta semana vamos por el reto, ¡no se queden!»). Les llega una notificación."
-            className="w-full bg-field text-ink text-sm rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-accent resize-none" />
+          <textarea value={text} rows={3} onChange={(e) => setText(e.target.value)} placeholder="Escriba un aviso para la comunidad, sin límite de letras (ej: «Esta semana vamos por el reto, ¡no se queden!»). Les llega una notificación."
+            className="w-full bg-field text-ink text-sm rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-accent resize-y min-h-[72px]" />
           <div className="flex justify-end mt-1.5">
             <button onClick={publish} disabled={saving || !text.trim()} className="bg-accent text-app text-xs font-semibold rounded-lg px-4 py-2 disabled:opacity-50">{saving ? "Publicando..." : "Publicar aviso"}</button>
           </div>
@@ -276,17 +296,35 @@ function PostsBox({ posts, feed, userId, staff, onChange }) {
           {posts.map((p) => {
             const a = byId.get(p.coach_id);
             return (
-              <div key={p.id} className="bg-white/[0.03] rounded-xl px-3 py-2.5">
+              <div key={p.id} className={`rounded-xl px-3 py-2.5 ${p.pinned ? "bg-accent/10 border border-accent/25" : "bg-white/[0.03]"}`}>
                 <div className="flex items-center gap-2">
                   <div className="w-6 h-6 rounded-full bg-field overflow-hidden flex items-center justify-center shrink-0">
                     {a?.avatar_url ? <img src={a.avatar_url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /> : <User size={12} className="text-muted" />}
                   </div>
-                  <p className="text-ink text-xs font-medium flex-1 truncate">{a?.first_name || tr("Coach")} <span className="text-muted font-normal">· {new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span></p>
+                  <p className="text-ink text-xs font-medium flex-1 truncate">
+                    {p.pinned && <span className="text-accent">📌 {tr("Fijado")} · </span>}
+                    {a?.first_name || tr("Coach")} <span className="text-muted font-normal">· {new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}{p.edited_at ? ` · ${tr("editado")}` : ""}</span>
+                  </p>
                   {staff && p.coach_id === userId && (
-                    <button onClick={() => remove(p)} aria-label="Borrar aviso" className="text-soft hover:text-danger"><Trash2 size={13} /></button>
+                    <MenuButton className="!w-8 !h-8" label="Opciones del aviso" actions={[
+                      { label: "Editar", icon: Pencil, onClick: () => setEditing({ id: p.id, body: p.body }) },
+                      { label: p.pinned ? "Quitar de arriba" : "Fijar arriba", icon: Pin, onClick: () => togglePin(p) },
+                      { label: "Borrar", icon: Trash2, onClick: () => remove(p), danger: true },
+                    ]} />
                   )}
                 </div>
-                <p className="text-soft text-sm mt-1.5 whitespace-pre-line break-words">{p.body}</p>
+                {editing?.id === p.id ? (
+                  <div className="mt-2">
+                    <textarea value={editing.body} rows={4} onChange={(e) => setEditing({ ...editing, body: e.target.value })}
+                      className="w-full bg-field text-ink text-sm rounded-xl px-3 py-2 outline-none focus:ring-1 focus:ring-accent resize-y min-h-[96px]" />
+                    <div className="flex justify-end gap-2 mt-1.5">
+                      <button onClick={() => setEditing(null)} className="text-soft text-xs px-3">Cancelar</button>
+                      <button onClick={saveEdit} disabled={saving || !editing.body.trim()} className="bg-accent text-app text-xs font-semibold rounded-lg px-4 py-2 disabled:opacity-50">{saving ? "Guardando..." : "Guardar"}</button>
+                    </div>
+                  </div>
+                ) : (
+                  <ReadMore text={p.body} className="text-soft text-sm mt-1.5" />
+                )}
               </div>
             );
           })}
