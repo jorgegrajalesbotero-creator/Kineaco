@@ -5,6 +5,7 @@
 //   (la de la biblioteca no cambia). El peso del trabajo principal va a sus pesos personalizados.
 import { supabase } from "@/lib/supabaseClient";
 import { baseFor, rmOf } from "@/lib/loadCalc";
+import { dayRowsAfterAllDays, dayRowsToSave } from "@/lib/dayCells";
 import { loadRoutineContent, writeRoutineContent } from "@/components/coach/routines/routineHelpers";
 
 const newKey = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -72,6 +73,67 @@ export async function savePlanValues({ plan, week, exerciseId, scope, kg, sets, 
     const { error } = await supabase.from("training_plan_load_cells").insert(rows);
     if (error) throw fail("No se pudieron guardar el peso, las series o las reps.", error);
   }
+}
+
+// ---------- Valores solo de un día (training_plan_day_cells) ----------
+
+const planWeeksFrom = (plan, week, scope) => {
+  const last = Math.max(week, Number(plan.weeks) || week);
+  return scope === "from" ? Array.from({ length: last - week + 1 }, (_, i) => week + i) : [week];
+};
+
+// Otros días (rutinas) del plan donde también está este ejercicio: [{ routineId, days: ["Jueves"] }].
+// null = todavía no está el SQL de "solo este día" (entonces no se pregunta y funciona como siempre).
+export async function planDaysWithExercise({ plan, routineId, exerciseId }) {
+  const probe = await supabase.from("training_plan_day_cells").select("plan_id").eq("plan_id", plan.id).limit(1);
+  if (probe.error) return null;
+  const { data: days } = await supabase.from("training_plan_days").select("routine_id, day_label").eq("plan_id", plan.id);
+  const others = [...new Set((days || []).map((d) => String(d.routine_id)).filter((id) => id !== String(routineId)))];
+  if (!others.length) return [];
+  const [{ data: rex }, { data: ch }] = await Promise.all([
+    supabase.from("routine_exercises").select("routine_id").in("routine_id", others).eq("exercise_id", exerciseId),
+    supabase.from("training_plan_exercise_changes").select("routine_id").eq("plan_id", plan.id).in("routine_id", others).eq("exercise_id", exerciseId).in("action", ["add", "replace"]),
+  ]);
+  const hit = new Set([...(rex || []), ...(ch || [])].map((r) => String(r.routine_id)));
+  return [...hit].map((id) => ({ routineId: id, days: [...new Set((days || []).filter((d) => String(d.routine_id) === id).map((d) => d.day_label))] }));
+}
+
+// "Solo este día": se guarda aparte y manda sobre el plan solo en esta rutina
+export async function savePlanDayValues({ plan, week, routineId, exerciseId, scope, kg, sets, reps, changed }) {
+  const weeks = planWeeksFrom(plan, week, scope);
+  const { data: existing, error: rErr } = await supabase.from("training_plan_day_cells").select("*")
+    .eq("plan_id", plan.id).eq("routine_id", routineId).eq("exercise_id", exerciseId).in("week_index", weeks);
+  if (rErr) throw fail("No se pudo leer la planeación.", rErr);
+  const rows = dayRowsToSave({ existing, planId: plan.id, routineId, exerciseId, weeks, changed, kg, sets, reps });
+  const { error: dErr } = await supabase.from("training_plan_day_cells").delete()
+    .eq("plan_id", plan.id).eq("routine_id", routineId).eq("exercise_id", exerciseId).in("week_index", weeks);
+  if (dErr) throw fail("No se pudieron guardar los valores de este día.", dErr);
+  if (rows.length) {
+    const { error } = await supabase.from("training_plan_day_cells").insert(rows);
+    if (error) throw fail("No se pudieron guardar los valores de este día.", error);
+  }
+}
+
+// "En todos los días": lo que se cambió deja de ser propio de cada día en esas semanas (quedan iguales)
+export async function clearDayValuesForAll({ plan, week, exerciseId, scope, changed }) {
+  const weeks = planWeeksFrom(plan, week, scope);
+  const { data: existing, error } = await supabase.from("training_plan_day_cells").select("*")
+    .eq("plan_id", plan.id).eq("exercise_id", exerciseId).in("week_index", weeks);
+  if (error || !existing?.length) return; // sin el SQL o sin valores propios: nada que hacer
+  const r = dayRowsAfterAllDays({ existing, weeks, changed });
+  const { error: dErr } = await supabase.from("training_plan_day_cells").delete().eq("plan_id", plan.id).eq("exercise_id", exerciseId).in("week_index", r.weeks);
+  if (dErr) throw fail("Se guardó, pero no se pudieron igualar los días.", dErr);
+  if (r.keep.length) {
+    const { error: iErr } = await supabase.from("training_plan_day_cells").insert(r.keep);
+    if (iErr) throw fail("Se guardó, pero no se pudieron igualar los días.", iErr);
+  }
+}
+
+// Volver a los valores del plan en este día (desde esta semana)
+export async function resetDayValues({ plan, week, routineId, exerciseId }) {
+  const { error } = await supabase.from("training_plan_day_cells").delete()
+    .eq("plan_id", plan.id).eq("routine_id", routineId).eq("exercise_id", exerciseId).gte("week_index", week);
+  if (error) throw fail("No se pudo volver a los valores del plan.", error);
 }
 
 // Sustituir / quitar / agregar dentro de la planeación del alumno.
