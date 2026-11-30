@@ -157,6 +157,20 @@ export function PetWaist({ item }) {
 }
 
 export function PetFeet({ item }) {
+  if (item === "calcetines_navidad") {
+    return (
+      <g>
+        {FEET.map(([x, y]) => (
+          <g key={x}>
+            <rect x={x - 6} y={y - 16} width="13" height="19" rx="3" fill="#E24B4A" />
+            <rect x={x - 6} y={y - 16} width="13" height="5" rx="2" fill="#FFFFFF" />
+            <rect x={x - 6} y={y - 6} width="13" height="2" fill="#0F6E56" />
+            <circle cx={x + 0.5} cy={y - 2} r="1.3" fill="#FFFFFF" />
+          </g>
+        ))}
+      </g>
+    );
+  }
   if (item === "medias") {
     return (
       <g>

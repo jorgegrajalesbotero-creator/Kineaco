@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Award, Flame, Lock, Megaphone, Pencil, Pin, Shirt, Sparkles, Trash2, Trophy, User, Users } from "lucide-react";
+import { Award, Flame, Lock, Megaphone, Pencil, Pin, Shirt, Sparkles, Trash2, Trophy, User, Users, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { signedAvatarUrls } from "@/lib/avatars";
 import { tr } from "@/lib/i18n";
@@ -15,6 +15,7 @@ import { setMyOutfit } from "@/lib/myPet";
 import { ReadMore } from "@/components/ui/ReadMore";
 import { MenuButton } from "@/components/ui/MenuButton";
 import { ChallengeManager } from "@/components/coach/ChallengeManager";
+import { useBackClose } from "@/lib/backStack";
 
 // Comunidad de su coach: mascotas, ejercicio destacado, constancia, retos y reacciones con un toque.
 // coachMode = la ve el coach desde su panel. isStaff = coach o admin en su vista de alumno.
@@ -38,6 +39,7 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
   const [todayList, setTodayList] = useState([]);
   const [myPet, setMyPet] = useState(null); // { trainings, streak_now, streak_best, unlocked, outfit, ... }
   const [closetOpen, setClosetOpen] = useState(false);
+  const [openId, setOpenId] = useState(null); // ficha abierta de un miembro
 
   async function load() {
     const m = await loadMembership(supabase, userId);
@@ -124,10 +126,10 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
   const others = feed.filter((m) => !m.is_me);
   const nameOf = (m) => m.display_name || m.first_name || tr("Alumno");
   const outfitOf = (m) => (m.is_me && myPet ? cleanOutfit(myPet.outfit, myPet.unlocked) : m.outfit || {});
-  // Podio: los que más días entrenaron esta semana (y si empatan, la racha)
+  // Podio de 5: los que más días entrenaron esta semana (y si empatan, la racha)
   const podium = [...feed].filter((m) => Number(m.week_days) > 0)
     .sort((a, b) => (b.week_days - a.week_days) || ((b.streak_weeks || 0) - (a.streak_weeks || 0)))
-    .slice(0, 3);
+    .slice(0, 5);
   // Lo de hoy: récords, ejercicios destacados y quién entrenó
   const todayFeed = feed.filter((m) => m.trained_today).map((m) => ({
     m,
@@ -184,19 +186,21 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
         <div className="bg-card rounded-2xl px-4 pt-4 pb-0 mb-5">
           <p className="text-ink text-sm font-medium flex items-center gap-1.5 mb-1"><Award size={15} className="text-accent" /> {tr("Los más constantes de la semana")}</p>
           <div className="flex items-end justify-center gap-2">
-            {[podium[1], podium[0], podium[2]].map((m, i) => {
-              if (!m) return <div key={i} className="flex-1" />;
-              const pos = i === 1 ? 1 : i === 0 ? 2 : 3;
-              const h = pos === 1 ? "h-14" : pos === 2 ? "h-10" : "h-7";
-              const color = pos === 1 ? "bg-accent text-app" : pos === 2 ? "bg-field-strong text-ink" : "bg-field text-soft";
+            {/* Orden 4 · 2 · 1 · 3 · 5: el primero en el centro y más alto */}
+            {[3, 1, 0, 2, 4].map((idx) => {
+              const m = podium[idx];
+              if (!m) return <div key={idx} className="flex-1" />;
+              const pos = idx + 1;
+              const h = ["h-16", "h-12", "h-9", "h-6", "h-4"][idx];
+              const color = pos === 1 ? "bg-accent text-app" : pos <= 3 ? "bg-field-strong text-ink" : "bg-field text-soft";
               return (
-                <div key={m.user_id} className="flex-1 min-w-0 text-center">
-                  <Chameleon mood={m.pet_mood || 4} level={m.level || 0} outfit={outfitOf(m)} size={pos === 1 ? 92 : 74} animate={false} className="mx-auto" />
-                  <p className="text-ink text-xs font-medium truncate mt-1">{nameOf(m)}</p>
+                <button key={m.user_id} type="button" onClick={() => setOpenId(m.user_id)} className="flex-1 min-w-0 text-center">
+                  <Chameleon mood={m.pet_mood || 4} level={m.level || 0} outfit={outfitOf(m)} size={pos === 1 ? 78 : pos <= 3 ? 62 : 50} animate={false} className="mx-auto" />
+                  <p className="text-ink text-[11px] font-medium truncate mt-1">{nameOf(m)}</p>
                   {m.pet_name && <p className="text-accent text-[10px] truncate">🦎 {m.pet_name}</p>}
-                  <p className="text-muted text-[10px] mb-1">{tr("{p0} días esta semana", { p0: m.week_days })}</p>
-                  <div className={`${h} ${color} rounded-t-xl flex items-start justify-center pt-1 text-sm font-semibold`}>{pos}</div>
-                </div>
+                  <p className="text-muted text-[10px] mb-1 truncate">{tr("{p0} días", { p0: m.week_days })}</p>
+                  <div className={`${h} ${color} rounded-t-xl flex items-start justify-center pt-0.5 text-xs font-semibold`}>{pos}</div>
+                </button>
               );
             })}
           </div>
@@ -208,10 +212,10 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
           <p className="text-muted text-[11px] uppercase tracking-[0.14em] mb-2">{tr("Hoy en la comunidad")}</p>
           <div className="flex gap-2 overflow-x-auto pb-1 min-w-0 max-w-full">
             {todayFeed.map(({ m, text, record }) => (
-              <div key={m.user_id} className={`shrink-0 max-w-[240px] rounded-2xl pl-1 pr-3 py-1 flex items-center gap-2 ${record ? "bg-accent/15 border border-accent/30" : "bg-card"}`}>
+              <button type="button" onClick={() => setOpenId(m.user_id)} key={m.user_id} className={`shrink-0 max-w-[240px] text-left rounded-2xl pl-1 pr-3 py-1 flex items-center gap-2 ${record ? "bg-accent/15 border border-accent/30" : "bg-card"}`}>
                 <div className="w-12 shrink-0"><Chameleon mood={m.pet_mood || 4} outfit={outfitOf(m)} size={48} animate={false} /></div>
                 <p className="text-xs min-w-0"><span className="text-ink font-medium">{nameOf(m)}</span> <span className="text-soft">{text}</span></p>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -222,9 +226,14 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
         <p className="text-muted text-sm bg-card rounded-2xl p-4">{tr("Todavía no hay más personas en la comunidad. Cuando otros entren, aparecerán aquí.")}</p>
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-          {others.map((m) => <TerrariumCard key={m.user_id} m={m} name={nameOf(m)} outfit={outfitOf(m)} onReact={(k) => toggleReaction(m, k)} />)}
+          {others.map((m) => <TerrariumCard key={m.user_id} m={m} name={nameOf(m)} outfit={outfitOf(m)} onReact={(k) => toggleReaction(m, k)} onOpen={() => setOpenId(m.user_id)} />)}
         </div>
       )}
+
+      {openId && feed.some((m) => m.user_id === openId) && (() => {
+        const m = feed.find((x) => x.user_id === openId);
+        return <MemberSheet m={m} name={nameOf(m)} outfit={outfitOf(m)} onReact={m.is_me ? null : (k) => toggleReaction(m, k)} onClose={() => setOpenId(null)} />;
+      })()}
 
       {closetOpen && myPet && (
         <PetCloset pet={myPet} petName={me?.pet_name} mood={me?.pet_mood || 4} level={me?.level || 0}
@@ -388,19 +397,19 @@ function MyPetCard({ m, pet, outfit, name, onDress, todayList, onHighlight }) {
 }
 
 // Tarjeta del terrario: la mascota en su fondo, con su ropa, y abajo de quién es y cómo va
-function TerrariumCard({ m, name, outfit, onReact }) {
+function TerrariumCard({ m, name, outfit, onReact, onOpen }) {
   const mood = m.pet_mood || null;
   const sleeping = !mood && !m.trained_today;
   const hl = m.highlight_name ? { name: m.highlight_name, label: tr(HIGHLIGHT_LABEL[m.highlight_kind] || "Destacó") } : null;
   return (
     <div className="rounded-2xl overflow-hidden bg-card flex flex-col">
-      <div className="relative">
+      <button type="button" onClick={onOpen} aria-label={tr("Ver ficha de {p0}", { p0: name })} className="relative block text-left">
         <Chameleon mood={mood || 3} sleeping={sleeping} level={m.level || 0} outfit={outfit} scene size={400} animate={false} className="w-full" />
         {m.streak_weeks > 0 && (
           <span className="absolute right-2 top-2 bg-app/70 backdrop-blur text-accent text-[10px] font-semibold rounded-full px-2 py-0.5 flex items-center gap-1"><Flame size={10} /> {m.streak_weeks}</span>
         )}
         {m.is_coach && <span className="absolute left-2 top-2 text-[10px] text-app bg-accent rounded-full px-2 py-0.5 font-semibold">Coach</span>}
-      </div>
+      </button>
       <div className="p-3 flex-1 flex flex-col">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-full bg-field overflow-hidden flex items-center justify-center shrink-0">
@@ -433,6 +442,75 @@ function TerrariumCard({ m, name, outfit, onReact }) {
               </button>
             );
           })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Ficha completa de un miembro: se abre al tocar su mascota (podio, terrario o "Hoy")
+function MemberSheet({ m, name, outfit, onReact, onClose }) {
+  useBackClose(true, onClose);
+  const mood = m.pet_mood || null;
+  const sleeping = !mood && !m.trained_today;
+  const worn = Object.values(outfit || {}).filter(Boolean).length;
+  const stats = [
+    [m.streak_weeks || 0, tr("semanas de racha")],
+    [m.workouts || 0, tr("entrenamientos")],
+    [`${m.week_days || 0}/7`, tr("días esta semana")],
+    [m.records_month || 0, tr("récords este mes")],
+  ];
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-end md:items-center justify-center z-[80]" onClick={onClose}>
+      <div role="dialog" aria-label={name} onClick={(e) => e.stopPropagation()}
+        className="bg-panel border border-white/[0.06] w-full max-w-md rounded-t-3xl md:rounded-3xl overflow-hidden max-h-[92dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+        <div className="relative">
+          <Chameleon mood={mood || 3} sleeping={sleeping} level={m.level || 0} outfit={outfit} scene size={500} animate className="w-full" />
+          <button onClick={onClose} aria-label={tr("Cerrar")} className="absolute right-3 top-3 w-9 h-9 rounded-full bg-app/70 text-ink flex items-center justify-center"><X size={18} /></button>
+          {m.is_coach && <span className="absolute left-3 top-3 text-[11px] text-app bg-accent rounded-full px-2.5 py-0.5 font-semibold">Coach</span>}
+        </div>
+        <div className="p-5">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-field overflow-hidden flex items-center justify-center shrink-0">
+              {m.avatar_url ? <img src={m.avatar_url} alt="" className="w-full h-full object-cover" /> : <User size={18} className="text-muted" />}
+            </div>
+            <div className="min-w-0">
+              <p className="text-ink text-base font-semibold truncate">{name}</p>
+              <p className="text-muted text-xs truncate">
+                {m.pet_name ? `🦎 ${m.pet_name} · ` : ""}{sleeping ? tr("Descansando") : tr(PET_STATES[mood || 3].name)} · {tr(PET_LEVELS[m.level || 0].name)}
+              </p>
+            </div>
+          </div>
+          <p className={`text-xs mt-3 ${m.trained_today ? "text-accent" : "text-muted"}`}>{m.trained_today ? tr("Entrenó hoy") : tr("Hoy no ha entrenado")}</p>
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            {stats.map(([v, l]) => (
+              <div key={l} className="bg-card rounded-xl px-3 py-2.5">
+                <p className="text-ink text-lg font-semibold tabular-nums leading-none">{v}</p>
+                <p className="text-muted text-[11px] mt-1">{l}</p>
+              </div>
+            ))}
+          </div>
+          {m.streak_best > 0 && <p className="text-soft text-xs mt-3 flex items-center gap-1.5"><Flame size={13} className="text-accent" /> {tr("Mejor racha: {p0} semanas", { p0: m.streak_best })}</p>}
+          {worn > 0 && <p className="text-soft text-xs mt-1.5 flex items-center gap-1.5"><Shirt size={13} className="text-accent" /> {tr("{p0} prendas puestas", { p0: worn })}</p>}
+          {m.highlight_name && (
+            <p className="text-ink text-sm mt-3 bg-accent/10 border border-accent/20 rounded-xl px-3 py-2">
+              {m.highlight_kind === "record" ? "🏆 " : "⭐ "}<span className="text-accent font-semibold">{tr(HIGHLIGHT_LABEL[m.highlight_kind] || "Destacó")}:</span> {m.highlight_name}
+            </p>
+          )}
+          {onReact && (
+            <div className="flex gap-1.5 mt-4">
+              {REACTIONS.map((r) => {
+                const n = Number(m.reactions?.[r.key] || 0);
+                const on = (m.my_reactions || []).includes(r.key);
+                return (
+                  <button key={r.key} type="button" onClick={() => onReact(r.key)} aria-label={tr(r.label)}
+                    className={`flex-1 rounded-xl py-2.5 text-base flex items-center justify-center gap-1 active:scale-95 ${on ? "bg-accent/20 border border-accent/40" : "bg-white/[0.04] border border-transparent"}`}>
+                    <span>{r.emoji}</span>{n > 0 && <span className="text-soft text-xs tabular-nums">{n}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -26,6 +26,7 @@ import { NutritionPanel } from "./NutritionPanel";
 import { PhotosPanel } from "./PhotosPanel";
 import { PlanPanel } from "./PlanPanel";
 import { RoutinePreviewPanel } from "./RoutinePreviewPanel";
+import { SelfWorkoutsPanel } from "./SelfWorkoutsPanel";
 
 const PANELS = {
   messages: MessagesPanel,
@@ -41,6 +42,7 @@ const PANELS = {
   nutrition: NutritionPanel,
   measurements: MeasurementsPanel,
   exercises: ExerciseHistoryPanel,
+  selfworkouts: SelfWorkoutsPanel,
 };
 
 export const PANEL_KEYS = Object.keys(PANELS);
@@ -49,7 +51,7 @@ export const PANEL_KEYS = Object.keys(PANELS);
 // "Ver su rutina", Mensajes, PDF y el check-in (camaleón) van arriba, así que no se repiten aquí.
 const GROUPS = [
   { title: "Entrenamiento", icon: Calendar, items: [["Planeación (fases, rutinas y cargas)", "plan", Calendar], ["Extras: remates, intermitentes y entrenos adicionales", "extras", PlusCircle], ["Semana base (días fijos)", "days", Activity]] },
-  { title: "Progreso", icon: TrendingUp, items: [["Progreso por ejercicio (sugerido vs. real, gráficos e historial)", "exercises", Dumbbell], ["Logros e informe PDF", "compare", TrendingUp], ["Medidas", "measurements", Ruler], ["Fotos", "photos", Camera]] },
+  { title: "Progreso", icon: TrendingUp, items: [["Progreso por ejercicio (sugerido vs. real, gráficos e historial)", "exercises", Dumbbell], ["Entrenos por su cuenta (correr, bici, deporte...)", "selfworkouts", Activity], ["Logros e informe PDF", "compare", TrendingUp], ["Medidas", "measurements", Ruler], ["Fotos", "photos", Camera]] },
   { title: "Nutrición", icon: Utensils, items: [["Nutrición y comidas registradas", "nutrition", Utensils]] },
   { title: "Cuenta", icon: Lock, items: [["Acceso y ficha de ingreso", "access", Lock], ["Nombre, correo y eliminar cuenta", "account", UserCog]] },
 ];

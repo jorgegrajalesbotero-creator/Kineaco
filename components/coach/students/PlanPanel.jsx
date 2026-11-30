@@ -415,7 +415,8 @@ export function PlanPanel({ student, onClose, onOpenPanel }) {
         .map((c, i) => ({
           plan_id: planId, routine_id: c.routine_id, from_week: Number(c.from_week) || 1, action: c.action,
           item_key: c.item_key || null, exercise_id: c.exercise_id || null, after_item_key: c.after_item_key || null,
-          ...(c.new_item_key ? { new_item_key: c.new_item_key } : {}),
+          // Siempre con new_item_key: si una fila no lo trae, la base le pondría vacío y rechazaría todo el guardado
+          new_item_key: c.new_item_key || (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : null),
           sets: setsOrNull(c.sets), reps: (c.reps || "").toString().trim() || null, rest_minutes: nOrNull(c.rest_minutes), order_index: i,
         }));
 

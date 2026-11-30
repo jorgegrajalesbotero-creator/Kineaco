@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { isLocked, loadSession, weekStartISO } from "@/lib/workoutSession";
 import { AccessExpiryCard } from "@/components/student/AccessExpiryCard";
+import { ExtraWorkoutCard } from "@/components/student/ExtraWorkoutCard";
 
 function greeting() {
   const h = new Date().getHours();
@@ -250,6 +251,7 @@ export function HomeScreen({ userId, onNavigate, onOpenCheckin, onOpenAnnounceme
             </div>
 
             <WeekSummary extras={extras} />
+            <ExtraWorkoutCard userId={userId} />
           </div>
           <div className="lg:pt-0">
             <CoachMessage extras={extras} onOpen={() => onNavigate?.("messages")} />
