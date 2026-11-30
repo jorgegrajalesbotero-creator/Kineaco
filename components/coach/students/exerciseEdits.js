@@ -101,7 +101,9 @@ export async function savePlanChange({ plan, routineId, week, scope, action, ite
     await supabase.from("training_plan_exercise_changes").delete()
       .eq("plan_id", planId).eq("routine_id", routineId).eq("item_key", r.item_key).eq("from_week", r.from_week).neq("action", "add");
   }
-  const { error } = await supabase.from("training_plan_exercise_changes").insert(rows.map((r) => ({ ...r, order_index: order++ })));
+  // Todas las filas llevan new_item_key: al guardar varias juntas, la base pone vacío (null) en la
+  // columna que falte en alguna, y new_item_key no puede quedar vacía (pasaba con «agregar · solo esta semana»).
+  const { error } = await supabase.from("training_plan_exercise_changes").insert(rows.map((r) => ({ ...r, new_item_key: r.new_item_key || newKey(), order_index: order++ })));
   if (error) throw fail("No se pudo guardar el cambio de ejercicio.", error);
 }
 

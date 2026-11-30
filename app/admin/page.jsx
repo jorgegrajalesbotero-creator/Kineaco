@@ -129,7 +129,7 @@ export default function AdminPanel() {
     }
     // Aviso de un alumno: abre su ficha (y la sección del aviso, si la hay)
     if (n.student_id) {
-      const known = ["messages", "nutrition", "access", "photos", "progress", "checkin", "measurements", "routine"].includes(n.link);
+      const known = ["messages", "nutrition", "access", "photos", "progress", "checkin", "measurements", "routine", "extra_workouts"].includes(n.link);
       setPendingStudentAction({ id: n.student_id, action: known ? n.link : null });
       setTab("alumnos");
     }

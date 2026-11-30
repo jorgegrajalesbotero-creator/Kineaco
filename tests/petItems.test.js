@@ -36,7 +36,7 @@ describe("accesorios del camaleón", () => {
     const nov = computeUnlocks({ trainings: 1 }, new Date("2026-11-27T15:00:00Z"));
     const dic = computeUnlocks({ trainings: 1 }, new Date("2026-12-05T15:00:00Z"));
     expect(nov).not.toContain("gorro_navidad");
-    ["gorro_navidad", "reno", "nieve"].forEach((k) => expect(dic).toContain(k));
+    ["gorro_navidad", "reno", "nieve", "calcetines_navidad"].forEach((k) => expect(dic).toContain(k));
     expect(computeUnlocks({}, new Date("2026-12-05T15:00:00Z"))).not.toContain("nieve");
   });
 
