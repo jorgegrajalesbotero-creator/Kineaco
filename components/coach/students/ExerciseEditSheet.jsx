@@ -8,7 +8,7 @@ import { cleanInt } from "@/lib/numbers";
 import { SearchSelect } from "@/components/ui/Search";
 import { WeightInput } from "@/components/ui/WeightInput";
 import { useWeightUnit } from "@/lib/weightUnits";
-import { editRoutineExercise, ensurePrivateRoutine, saveCustomWeight, savePlanChange, savePlanValues } from "./exerciseEdits";
+import { clearDayValuesForAll, editRoutineExercise, ensurePrivateRoutine, planDaysWithExercise, resetDayValues, saveCustomWeight, savePlanChange, savePlanDayValues, savePlanValues } from "./exerciseEdits";
 import { useBackClose } from "@/lib/backStack";
 
 import { InfoNote } from "@/components/ui/InfoTip";
@@ -49,6 +49,8 @@ export function ExerciseEditSheet({ student, routine, exercise, plan, planWeek, 
   const [newReps, setNewReps] = useState("");
   const [catalog, setCatalog] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [askDays, setAskDays] = useState(null); // otros días del plan con este ejercicio: ¿solo este día o todos?
+  const thisDay = dayLabel || part?.title || "este día";
 
   useEffect(() => {
     supabase.from("exercises").select("id, name, muscle_group").order("name").then(({ data }) => setCatalog(data || []));
@@ -78,7 +80,8 @@ export function ExerciseEditSheet({ student, routine, exercise, plan, planWeek, 
     return ex;
   };
 
-  const save = async () => {
+  // dayScope: null = preguntar si el ejercicio está en otros días · "day" = solo este día · "all" = todos
+  const save = async (dayScope = null) => {
     if (busy) return;
     if (!anyValue && !action) return onClose();
     setBusy(true);
@@ -88,7 +91,23 @@ export function ExerciseEditSheet({ student, routine, exercise, plan, planWeek, 
       const setsVal = sets ? Number(sets) : null;
       if (inPlan) {
         if (anyValue && action !== "remove") {
-          await savePlanValues({ plan, week: planWeek, exerciseId: exercise.exerciseId, scope, kg: kgVal, sets: setsVal, reps: reps.trim(), currentKg: exercise.targetWeight, changed });
+          const routineId = exercise.routineId || part.id;
+          let target = dayScope;
+          if (!target) {
+            const others = await planDaysWithExercise({ plan, routineId, exerciseId: exercise.exerciseId });
+            if (others?.length) {
+              setAskDays(others);
+              setBusy(false);
+              return;
+            }
+            target = "all";
+          }
+          if (target === "day") {
+            await savePlanDayValues({ plan, week: planWeek, routineId, exerciseId: exercise.exerciseId, scope, kg: kgVal, sets: setsVal, reps: reps.trim(), changed });
+          } else {
+            await savePlanValues({ plan, week: planWeek, exerciseId: exercise.exerciseId, scope, kg: kgVal, sets: setsVal, reps: reps.trim(), currentKg: exercise.targetWeight, changed });
+            await clearDayValuesForAll({ plan, week: planWeek, exerciseId: exercise.exerciseId, scope, changed });
+          }
         }
         if (action) {
           await savePlanChange({
@@ -131,6 +150,19 @@ export function ExerciseEditSheet({ student, routine, exercise, plan, planWeek, 
     setBusy(false);
   };
 
+  const backToPlan = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await resetDayValues({ plan, week: planWeek, routineId: exercise.routineId || part.id, exerciseId: exercise.exerciseId });
+      onSaved?.();
+      onClose();
+    } catch (e) {
+      alert(e.message || "No se pudo guardar.");
+      setBusy(false);
+    }
+  };
+
   const context = inPlan
     ? `Planeación ${plan.name ? `«${plan.name}» ` : ""}· semana ${planWeek} de ${plan.weeks}`
     : part?.isExtra ? "Extra" : "Semana base (sin planeación)";
@@ -155,6 +187,12 @@ export function ExerciseEditSheet({ student, routine, exercise, plan, planWeek, 
               <button type="button" onClick={() => setScope("from")} className={chip(scope === "from")}>Desde esta semana en adelante</button>
             </div>
             {plan.model === "ondulante_diaria" && <InfoNote className="mt-1.5" text={"En la ondulante diaria, el peso, las series y las reps escritos aquí valen para todos los días de la semana."} />}
+          </div>
+        )}
+        {inPlan && exercise.dayOnly && !addOnly && (
+          <div className="mb-3 flex items-center justify-between gap-2 bg-accent/10 border border-accent/20 rounded-lg px-3 py-2">
+            <p className="text-soft text-[11px]">Este día tiene peso/series/reps propios.</p>
+            <button type="button" onClick={backToPlan} disabled={busy} className="text-accent text-[11px] font-semibold shrink-0">Volver a los del plan</button>
           </div>
         )}
         {!inPlan && (
@@ -214,13 +252,27 @@ export function ExerciseEditSheet({ student, routine, exercise, plan, planWeek, 
         </div>
 
         <div className="flex gap-2 mt-5">
-          <button onClick={save} disabled={busy || (!anyValue && !action)} className="flex-1 bg-accent text-app text-sm font-semibold rounded-xl py-2.5 disabled:opacity-50">
+          <button onClick={() => save()} disabled={busy || (!anyValue && !action)} className="flex-1 bg-accent text-app text-sm font-semibold rounded-xl py-2.5 disabled:opacity-50">
             {busy ? "Guardando..." : "Guardar"}
           </button>
           <button onClick={onClose} className="bg-field text-soft text-sm rounded-xl px-4 py-2.5">Cancelar</button>
         </div>
         {inPlan && <InfoNote className="mt-3" text={"Se guarda en su planeación (la rutina original no cambia). También lo podés ver y ajustar en Planeación → Cargas y ejercicios."} />}
       </div>
+
+      {askDays && (
+        <div className="fixed inset-0 bg-black/60 z-[75] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); setAskDays(null); }}>
+          <div role="dialog" aria-label="¿Dónde aplicás el cambio?" className="bg-panel border border-white/[0.06] rounded-2xl p-5 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <p className="text-ink text-sm font-semibold">Este ejercicio también está en: {askDays.flatMap((d) => d.days).join(", ")}</p>
+            <p className="text-muted text-xs mt-1">¿Dónde aplicás el cambio de peso, series o reps?</p>
+            <div className="space-y-2 mt-4">
+              <button type="button" onClick={() => { setAskDays(null); save("day"); }} className="w-full bg-accent text-app text-sm font-semibold rounded-xl py-2.5">Solo {thisDay}</button>
+              <button type="button" onClick={() => { setAskDays(null); save("all"); }} className="w-full bg-field text-ink text-sm rounded-xl py-2.5">En todos los días</button>
+              <button type="button" onClick={() => setAskDays(null)} className="w-full text-muted text-xs py-1.5">Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
