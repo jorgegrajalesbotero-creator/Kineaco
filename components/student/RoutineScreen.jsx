@@ -44,9 +44,10 @@ const nextTmpId = () => `tmp-${++tmpSeq}`;
 //   el ejercicio o una serie que el alumno todavía no hizo (las ya hechas se corrigen con coachEdit)
 // onDeletePart / onDeleteBlock / onMoveBlock / onRemoveTimer = (solo con preview) el coach quita una rutina del
 //   día, un bloque o un reloj, y arrastra los bloques para cambiarles el orden (solo para este alumno)
-export function RoutineScreen({ routine, userId, pet = null, onClose, onToggle, onProgressChange, preview = false, onEditNote = null, onEditRoutineNote = null, onEditTimer = null, onEditExercise = null, coachEdit = false, liveTick = 0, onDeletePart = null, onDeleteBlock = null, onMoveBlock = null, onRemoveTimer = null, onDeleteRoutineNote = null, onDeleteNote = null, onAddExercise = null, onAddBlock = null, onDuplicateBlock = null, onEditBlockSets = null }) {
+export function RoutineScreen({ routine, userId, pet = null, onClose, onToggle, onProgressChange, preview = false, onEditNote = null, onEditRoutineNote = null, onEditTimer = null, onEditExercise = null, coachEdit = false, liveTick = 0, onDeletePart = null, onDeleteBlock = null, onMoveBlock = null, onRemoveTimer = null, onDeleteRoutineNote = null, onDeleteNote = null, onAddExercise = null, onAddBlock = null, onDuplicateBlock = null, onEditBlockSets = null, onReplyComment = null }) {
   const [unit] = useWeightUnit();
   const [detailIndex, setDetailIndex] = useState(null);
+  const [openComment, setOpenComment] = useState(null); // vista del coach: comentario del alumno abierto (uno a la vez)
   const [playing, setPlaying] = useState(false); // el video solo se carga cuando el alumno toca "Ver video"
   const openDetail = (i) => { setPlaying(false); setDetailIndex(i); };
   const closeDetail = () => { setPlaying(false); setDetailIndex(null); };
@@ -366,11 +367,24 @@ export function RoutineScreen({ routine, userId, pet = null, onClose, onToggle, 
               <MessageSquareText size={12} /> {tr("Tiene observación de su coach")}
             </p>
           )}
-          {commentOf(ex) && (
-            <p className={`flex items-start gap-1 text-[11px] mt-0.5 ${preview ? "text-warning" : "text-soft"}`}>
+          {commentOf(ex) && !preview && (
+            <p className="flex items-start gap-1 text-[11px] mt-0.5 text-soft">
               <MessageCircle size={12} className="shrink-0 mt-0.5" />
-              <span className="line-clamp-2 break-words">{preview ? `Comentario del alumno: ${commentOf(ex)}` : tr("Le dejó un comentario a su coach")}</span>
+              <span className="line-clamp-2 break-words">{tr("Le dejó un comentario a su coach")}</span>
             </p>
+          )}
+          {/* Vista del coach: una etiqueta; al tocarla se abre solo ese comentario */}
+          {commentOf(ex) && preview && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setOpenComment((k) => (k === cKey(ex) ? null : cKey(ex))); }}
+              className="inline-flex items-center gap-1 mt-1 rounded-full border border-warning/40 bg-warning/10 text-warning text-[11px] font-medium px-2.5 py-0.5">
+              <MessageCircle size={12} /> Comentario del alumno
+            </button>
+          )}
+          {commentOf(ex) && preview && openComment === cKey(ex) && (
+            <div onClick={(e) => e.stopPropagation()} className="mt-2 rounded-xl bg-warning/10 border border-warning/30 px-3 py-2 cursor-default">
+              <p className="text-ink text-xs whitespace-pre-wrap break-words">&ldquo;{commentOf(ex)}&rdquo;</p>
+              {onReplyComment && <button type="button" onClick={onReplyComment} className="text-accent text-xs font-semibold mt-1.5">Responder</button>}
+            </div>
           )}
         </div>
       </div>
