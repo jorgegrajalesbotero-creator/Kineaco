@@ -15,6 +15,7 @@ import { ExerciseNoteEditor } from "./ExerciseNoteEditor";
 import { ExerciseEditSheet } from "./ExerciseEditSheet";
 import { BlockSetsSheet } from "./BulkSetsSheet";
 import { CheckoutSummary } from "./CheckoutSummary";
+import { WeekComments } from "./WeekComments";
 import { loadCheckout } from "@/lib/checkout";
 import { TimerOverrideEditor } from "./TimerOverrideEditor";
 import { saveStudentTimer } from "@/lib/routineTimers";
@@ -423,6 +424,8 @@ export function RoutinePreviewPanel({ student, onClose, onOpenPanel }) {
               )}
             </div>
           )}
+          <WeekComments studentId={student.id} weekStart={weekStartISO(weekOffset)} refreshKey={liveTick} currentDay={day}
+            onGoDay={setDay} onReply={onOpenPanel ? () => onOpenPanel("messages") : null} />
           {checkout && <div className="mb-3"><CheckoutSummary checkout={checkout} title="Check-out de este día" /></div>}
           {canCopyDay && (
             <div className="flex justify-end mb-2">
