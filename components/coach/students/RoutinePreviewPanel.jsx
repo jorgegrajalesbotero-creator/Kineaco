@@ -455,6 +455,7 @@ export function RoutinePreviewPanel({ student, onClose, onOpenPanel }) {
               onAddBlock={setAddingBlock}
               onDuplicateBlock={askDuplicateBlock}
               onEditBlockSets={(part, block, exercises) => setBlockSets({ part, block, exercises })}
+              onReplyComment={onOpenPanel ? () => onOpenPanel("messages") : null}
               coachEdit={weekOffset === 0}
               liveTick={liveTick}
               onClose={onClose}
