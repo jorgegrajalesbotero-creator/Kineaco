@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BellOff, ChevronDown, ChevronUp, Clock, ListChecks, Pause, Play, SkipForward, X } from "lucide-react";
+import { BellOff, ChevronUp, Pause, Play, SkipForward, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { tr } from "@/lib/i18n";
 import { beep, vibrate } from "@/lib/alarm";
@@ -480,21 +480,18 @@ function ClockIsland() {
   return (
     <div style={estilo} className="fixed inset-x-0 z-[60] flex justify-center pointer-events-none top-[calc(env(safe-area-inset-top)+0.5rem)] md:top-4 px-4">
       {s.ringing ? (
-        <div ref={medir} {...manejadores} role="alert" className="pointer-events-auto touch-none select-none flex items-center gap-2.5 bg-danger text-app rounded-full pl-4 pr-1.5 py-1.5 shadow-[0_14px_34px_-10px_rgb(0_0_0/0.8)] animate-pulse">
+        // Un toque en cualquier parte apaga la alarma y cierra el reloj
+        <button ref={medir} {...manejadores} type="button" role="alert" onClick={stopAlarm} aria-label={tr("Apagar y cerrar")}
+          className="pointer-events-auto touch-none select-none flex items-center gap-2.5 bg-danger text-app rounded-full pl-4 pr-4 py-2.5 shadow-[0_14px_34px_-10px_rgb(0_0_0/0.8)] animate-pulse">
+          <BellOff size={16} />
           <span className="text-[15px] font-semibold">{tr("¡Terminado!")} · {tr(MODE_LABELS[s.mode])}</span>
-          <button onClick={stopAlarm} className="flex items-center gap-1.5 bg-app/15 rounded-full px-3.5 py-1.5 text-[15px] font-semibold active:scale-95 transition-transform">
-            <BellOff size={15} /> {tr("Apagar")}
-          </button>
-          <button onClick={cerrarReloj} aria-label={tr("Cerrar el reloj")} className="w-8 h-8 rounded-full bg-app/15 flex items-center justify-center shrink-0 active:scale-90 transition-transform">
-            <X size={16} />
-          </button>
-        </div>
+        </button>
       ) : (
         <button
           ref={medir}
           {...manejadores}
           type="button"
-          onClick={() => openClock()}
+          onClick={() => ((s.mode === "tabata" || s.mode === "amrap") ? setIslandCompact(false) : openClock())}
           aria-label={`${tr("Reloj")}: ${label} ${time}. ${tr("Toque para abrirlo")}`}
           className="pointer-events-auto touch-none select-none flex items-center gap-2.5 bg-black/90 backdrop-blur-xl border border-white/[0.07] rounded-full pl-2 pr-4 py-2 shadow-[0_14px_34px_-10px_rgb(0_0_0/0.85)] animate-fade-in active:scale-[0.97] transition-transform max-w-full"
         >
@@ -507,25 +504,13 @@ function ClockIsland() {
           </span>
           <span className="text-soft text-[13px] truncate">{paused ? tr("En pausa") : label}</span>
           <span className="font-rounded text-ink text-[17px] font-semibold tracking-[-0.01em]">{time}</span>
-          {(s.mode === "tabata" || s.mode === "amrap") && (
-            <span
-              role="button"
-              tabIndex={0}
-              aria-label={tr("Agrandar")}
-              onClick={(e) => { e.stopPropagation(); setIslandCompact(false); }}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setIslandCompact(false); } }}
-              className="w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-soft"
-            >
-              <ChevronDown size={14} />
-            </span>
-          )}
           <span
             role="button"
             tabIndex={0}
             aria-label={tr("Cerrar el reloj")}
             onClick={(e) => { e.stopPropagation(); cerrarReloj(); }}
             onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); cerrarReloj(); } }}
-            className="-mr-2.5 w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-soft"
+            className="-mr-2.5 ml-1 w-7 h-7 rounded-full bg-white/[0.12] flex items-center justify-center text-soft"
           >
             <X size={14} />
           </span>
@@ -570,13 +555,15 @@ function BigIsland({ s, now }) {
 
   // Botón redondo translúcido, como los de las tarjetas del sistema
   const ctrl = "w-9 h-9 rounded-full bg-white/[0.12] flex items-center justify-center text-ink active:scale-90 transition-transform";
-  const chip = "flex items-center gap-1.5 bg-white/[0.12] rounded-full px-3 py-1.5 text-[13px] text-ink active:scale-95 transition-transform";
   const RING = 29;
   const RING_C = 2 * Math.PI * RING;
 
   return (
     <div style={estilo} className="fixed inset-x-0 z-[60] flex justify-center pointer-events-none top-[calc(env(safe-area-inset-top)+0.5rem)] md:top-4 px-3">
-      <div ref={medir} {...manejadores} className="pointer-events-auto touch-none select-none w-full max-w-md rounded-[28px] bg-black/90 backdrop-blur-2xl border border-white/[0.07] shadow-[0_20px_50px_-12px_rgb(0_0_0/0.9)] px-5 pt-2.5 pb-4 animate-fade-in">
+      {/* Un toque en la tarjeta abre el reloj grande; los botones hacen lo suyo */}
+      <div ref={medir} {...manejadores} onClick={() => openClock()} role="button" tabIndex={0} aria-label={tr("Abrir reloj")}
+        onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) openClock(); }}
+        className="cursor-pointer pointer-events-auto touch-none select-none w-full max-w-md rounded-[28px] bg-black/90 backdrop-blur-2xl border border-white/[0.07] shadow-[0_20px_50px_-12px_rgb(0_0_0/0.9)] px-5 pt-2.5 pb-4 animate-fade-in">
         {/* Rayita: indica que la ficha se puede mover con el dedo */}
         <div className="w-9 h-1 rounded-full bg-white/25 mx-auto mb-2" aria-hidden="true" />
         {/* Fase con su punto de color, serie y ciclo, y las acciones de la tarjeta */}
@@ -585,8 +572,8 @@ function BigIsland({ s, now }) {
           <span className={`text-[13px] font-medium ${textColor}`}>{paused ? tr("En pausa") : label}</span>
           {counter && <span className="text-soft text-[13px] tabular-nums truncate">· {counter}</span>}
           <span className="flex-1" />
-          <button onClick={() => setIslandCompact(true)} aria-label={tr("Achicar")} className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-soft active:scale-90 transition-transform"><ChevronUp size={16} /></button>
-          <button onClick={cerrarReloj} aria-label={tr("Cerrar el reloj")} className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-soft active:scale-90 transition-transform"><X size={16} /></button>
+          <button onClick={(e) => { e.stopPropagation(); setIslandCompact(true); }} aria-label={tr("Achicar")} className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-soft active:scale-90 transition-transform"><ChevronUp size={16} /></button>
+          <button onClick={(e) => { e.stopPropagation(); cerrarReloj(); }} aria-label={tr("Cerrar el reloj")} className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-soft active:scale-90 transition-transform"><X size={16} /></button>
         </div>
 
         {/* El tiempo manda; a su derecha el anillo que lo acompaña, con la pausa dentro */}
@@ -596,12 +583,12 @@ function BigIsland({ s, now }) {
           </p>
 
           {!st.done && !isAmrap && (
-            <button onClick={() => skipPhase(st.index)} aria-label={tr("Siguiente fase")} className={`${ctrl} mb-1.5`}><SkipForward size={16} /></button>
+            <button onClick={(e) => { e.stopPropagation(); skipPhase(st.index); }} aria-label={tr("Siguiente fase")} className={`${ctrl} mb-1.5`}><SkipForward size={16} /></button>
           )}
 
           {!st.done && (
             <button
-              onClick={paused ? resumeClock : pauseClock}
+              onClick={(e) => { e.stopPropagation(); if (paused) resumeClock(); else pauseClock(); }}
               aria-label={paused ? tr("Seguir") : tr("Pausar")}
               className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center text-ink active:scale-90 transition-transform"
             >
@@ -632,11 +619,6 @@ function BigIsland({ s, now }) {
           </p>
         )}
 
-        {/* La lista completa no va aquí: se ve en la rutina o en el reloj grande */}
-        <div className="flex gap-2 mt-3">
-          <button onClick={() => setIslandCompact(true)} className={chip}><ListChecks size={14} /> {tr("Ver rutina")}</button>
-          <button onClick={() => openClock()} className={chip}><Clock size={14} /> {tr("Abrir reloj")}</button>
-        </div>
       </div>
     </div>
   );

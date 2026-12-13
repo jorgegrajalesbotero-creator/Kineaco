@@ -7,7 +7,7 @@ import { vibrate } from "@/lib/alarm";
 import { CLOCK_FIELDS, CLOCK_MODES, clockExerciseProgress, clockExercises, formatClock, formatStopwatch, stateAt, visibleFields } from "@/lib/clock";
 import {
   addLap, addRestSeconds, addRound, backToProgrammed, clockPhases, elapsedMs as elapsedOf, isRunning, minimizeClock,
-  pauseClock, removeRound, resetClock, resumeClock, setClockField, setClockMode, skipPhase, startClock, stopAlarm, useClock,
+  pauseClock, removeRound, resetClock, resumeClock, setClockField, setClockMode, skipPhase, startClock, stopAlarm, switchToPending, useClock,
 } from "@/lib/clockStore";
 import { ClockField } from "@/components/ui/ClockField";
 
@@ -108,6 +108,13 @@ export function WorkoutClock() {
 
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div className="max-w-md mx-auto">
+          {/* Se pidió otro reloj mientras este corre: un toque para cambiar */}
+          {s.pending && run && (
+            <div className="flex items-center gap-2 rounded-xl px-3 py-2.5 mb-4 text-xs bg-warning/15 text-warning">
+              <span className="flex-1">{tr("Tiene otro reloj corriendo.")}</span>
+              <button onClick={switchToPending} className="font-semibold shrink-0 underline underline-offset-2">{tr("Terminar ese y abrir este")}</button>
+            </div>
+          )}
           {programmed && (
             <div className={`flex items-center gap-2 rounded-xl px-3 py-2 mb-4 text-xs ${isProgrammed ? "bg-accent/15 text-accent" : "bg-card text-soft"}`}>
               <span className="flex-1">{isProgrammed ? tr("Programado por su coach") : tr("Modificado")}</span>
