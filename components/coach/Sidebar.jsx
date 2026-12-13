@@ -2,7 +2,7 @@
 
 import { ReloadLink } from "@/components/ui/ReloadLink";
 import { BrandMark } from "@/components/ui/BrandMark";
-import { Calendar, ClipboardList, Dumbbell, HeartHandshake, LayoutDashboard, Megaphone, MessageCircle, Search, User, UserCog, Users } from "lucide-react";
+import { Calendar, ClipboardList, Dumbbell, HeartHandshake, LayoutDashboard, Megaphone, MessageCircle, Search, User, UserCog, Users, Wallet } from "lucide-react";
 
 export function Sidebar({ active, onSelect, email, fullName, onLogout, bell, isAdmin, unreadMessages = 0, onSearch }) {
   // Menú agrupado por niveles: primero el día a día con los alumnos, luego la biblioteca
@@ -13,6 +13,7 @@ export function Sidebar({ active, onSelect, email, fullName, onLogout, bell, isA
         { key: "alumnos", label: "Alumnos", icon: Users },
         { key: "mensajes", label: "Mensajes", icon: MessageCircle, badge: unreadMessages },
         { key: "reporte", label: "Reporte semanal", icon: ClipboardList },
+        { key: "cuentas", label: "Cuentas", icon: Wallet },
       ],
     },
     {

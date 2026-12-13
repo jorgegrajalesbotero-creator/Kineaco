@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { localDateString } from "@/lib/dates";
-import { extraSummary, loadExtras } from "@/lib/extraWorkouts";
+import { extraSummary, loadExtras, watchSummary } from "@/lib/extraWorkouts";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { PanelLayout } from "./PanelLayout";
 
@@ -40,6 +40,7 @@ export function SelfWorkoutsPanel({ student, onClose }) {
                   <p className="text-ink text-sm font-medium">{extraSummary(r)}</p>
                   <p className="text-muted text-xs shrink-0">{new Date(`${r.done_on}T12:00:00`).toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" })}</p>
                 </div>
+                {watchSummary(r) && <p className="text-soft text-xs mt-1">{watchSummary(r)}{r.source === "archivo" ? " · del reloj" : ""}</p>}
                 {r.note && <p className="text-soft text-xs mt-1 whitespace-pre-wrap break-words">{r.note}</p>}
               </div>
             ))}

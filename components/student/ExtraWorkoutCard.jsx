@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2, Upload, Watch, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { tr } from "@/lib/i18n";
 import { localDateString } from "@/lib/dates";
 import { useBackClose } from "@/lib/backStack";
-import { EXTRA_INTENSITY, EXTRA_KINDS, addExtra, deleteExtra, extraSummary, loadExtras, validateExtra } from "@/lib/extraWorkouts";
+import { EXTRA_INTENSITY, EXTRA_KINDS, addExtra, deleteExtra, distanceText, extraSummary, loadExtras, validateExtra, watchSummary } from "@/lib/extraWorkouts";
+import { readActivityFile } from "@/lib/activityFile";
 
 // Inicio del alumno: "＋ Registrar entreno extra" (lo que hizo por su cuenta) y los de esta semana.
 // Es solo informativo para su coach: no suma a racha, mascota ni retos.
@@ -45,7 +46,7 @@ export function ExtraWorkoutCard({ userId }) {
         <div className="mt-2 space-y-1.5">
           {recent.map((r) => (
             <div key={r.id} className="flex items-center gap-2 bg-card rounded-xl pl-3 pr-1 py-1.5 text-xs">
-              <span className="flex-1 min-w-0 truncate text-ink">{extraSummary(r, tr)}</span>
+              <span className="flex-1 min-w-0 truncate text-ink">{extraSummary(r, tr)}{r.avg_hr ? <span className="text-muted"> · ❤ {r.avg_hr}</span> : null}</span>
               <span className="text-muted shrink-0">{new Date(`${r.done_on}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric" })}</span>
               <button onClick={() => remove(r)} aria-label={tr("Borrar")} className="w-8 h-8 rounded-lg text-soft flex items-center justify-center hover:text-danger shrink-0"><Trash2 size={13} /></button>
             </div>
@@ -67,12 +68,34 @@ function ExtraWorkoutSheet({ userId, onClose, onSaved }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [watch, setWatch] = useState(null); // datos leídos del archivo del reloj
+  const [reading, setReading] = useState(false);
+
+  // Archivo de Garmin (u otro reloj): llena el formulario con lo que trae
+  const pickFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setErr("");
+    setReading(true);
+    try {
+      const r = await readActivityFile(file);
+      setWatch(r);
+      setKind(r.kind);
+      if (r.doneOn && r.doneOn <= today) setDoneOn(r.doneOn);
+      if (r.minutes) setMinutes(String(r.minutes));
+    } catch (x) {
+      setErr(tr(x.message || "No se pudo leer el archivo."));
+    }
+    setReading(false);
+  };
 
   const save = async () => {
     const problem = validateExtra({ kind, minutes, doneOn }, today);
     if (problem) return setErr(tr(problem));
     setBusy(true);
-    const { data, error } = await addExtra(supabase, { user_id: userId, kind, done_on: doneOn, minutes: minutes ? Number(minutes) : null, intensity, note: note.trim() || null });
+    const fromWatch = watch ? { distance_m: watch.distanceM, avg_hr: watch.avgHr, max_hr: watch.maxHr, calories: watch.calories, source: "archivo" } : {};
+    const { data, error } = await addExtra(supabase, { user_id: userId, kind, done_on: doneOn, minutes: minutes ? Number(minutes) : null, intensity, note: note.trim() || null, ...fromWatch });
     setBusy(false);
     if (error) return setErr(tr("No se pudo guardar. Revise su conexión e intente de nuevo."));
     onSaved(data);
@@ -89,6 +112,18 @@ function ExtraWorkoutSheet({ userId, onClose, onSaved }) {
           <button onClick={onClose} aria-label={tr("Cerrar")} className="text-muted"><X size={20} /></button>
         </div>
         <p className="text-muted text-xs mb-4">{tr("Lo que hizo por su cuenta. Su coach lo verá.")}</p>
+        <label className={`flex items-center justify-center gap-2 w-full border border-field-strong rounded-xl py-2.5 mb-1 text-sm cursor-pointer ${reading ? "opacity-60" : "text-ink hover:bg-field"}`}>
+          <Upload size={15} className="text-accent" /> {reading ? tr("Leyendo archivo...") : tr("Subir archivo de Garmin (.FIT, .GPX, .TCX o .zip)")}
+          <input type="file" accept=".fit,.gpx,.tcx,.zip" className="hidden" onChange={pickFile} disabled={reading} />
+        </label>
+        <p className="text-muted text-[11px] mb-3">{tr("En Garmin Connect: abra la actividad → ⚙ → Exportar original (o GPX).")}</p>
+        {watch && (
+          <div className="flex items-start gap-2 bg-accent/10 border border-accent/20 rounded-xl px-3 py-2 mb-3 text-xs">
+            <Watch size={14} className="text-accent shrink-0 mt-0.5" />
+            <p className="text-soft flex-1 min-w-0">{[distanceText(watch.distanceM), watchSummary({ avg_hr: watch.avgHr, max_hr: watch.maxHr, calories: watch.calories }, tr)].filter(Boolean).join(" · ") || tr("Archivo leído")}</p>
+            <button type="button" onClick={() => setWatch(null)} aria-label={tr("Quitar")} className="text-muted"><X size={14} /></button>
+          </div>
+        )}
         <div className="flex flex-wrap gap-1.5 mb-3">
           {EXTRA_KINDS.map((k) => <button key={k.key} type="button" onClick={() => setKind(k.key)} className={chip(kind === k.key)}>{k.emoji} {tr(k.label)}</button>)}
         </div>
