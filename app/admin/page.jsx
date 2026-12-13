@@ -10,6 +10,7 @@ import { recallNav, rememberNav } from "@/lib/navMemory";
 import { CommandPalette } from "@/components/coach/CommandPalette";
 import { AnnouncementsView } from "@/components/coach/AnnouncementsView";
 import { CommunityView } from "@/components/coach/CommunityView";
+import { AccountsView } from "@/components/coach/accounts/AccountsView";
 import { MessagesInbox } from "@/components/coach/MessagesInbox";
 import { ExercisesView } from "@/components/coach/ExercisesView";
 import { ProfileView } from "@/components/coach/ProfileView";
@@ -28,7 +29,7 @@ export default function AdminPanel() {
   // Si no, y la página se recargó hace poco, vuelve a la sección donde estaba (no siempre a Alumnos).
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    const allowed = ["mensajes", "alumnos", "rutinas", "ejercicios", "programas", "anuncios", "comunidad", "reporte", "perfil"];
+    const allowed = ["mensajes", "alumnos", "rutinas", "ejercicios", "programas", "anuncios", "comunidad", "reporte", "cuentas", "perfil"];
     const remembered = recallNav("coach:tab");
     if (t && allowed.includes(t)) {
       setTab(t);
@@ -176,7 +177,7 @@ export default function AdminPanel() {
     <NotificationBell supabase={supabase} userId={coachId} onNavigate={openFromNotification} refreshKey={notifKey} />
   ) : null;
 
-  const tabLabels = { mensajes: "Mensajes", rutinas: "Rutinas", ejercicios: "Ejercicios", alumnos: "Alumnos", reporte: "Reporte semanal", anuncios: "Anuncios", comunidad: "Comunidad", programas: "Programas", usuarios: "Usuarios", perfil: "Mi perfil" };
+  const tabLabels = { mensajes: "Mensajes", rutinas: "Rutinas", ejercicios: "Ejercicios", alumnos: "Alumnos", reporte: "Reporte semanal", cuentas: "Cuentas", anuncios: "Anuncios", comunidad: "Comunidad", programas: "Programas", usuarios: "Usuarios", perfil: "Mi perfil" };
   const sidebarProps = {
     onSearch: () => { setMenuOpen(false); setPaletteOpen(true); },
     unreadMessages,
@@ -244,6 +245,7 @@ export default function AdminPanel() {
               }}
             />
           )}
+          {tab === "cuentas" && <AccountsView />}
           {tab === "anuncios" && <AnnouncementsView />}
           {tab === "comunidad" && coachId && <CommunityView userId={coachId} />}
           {tab === "programas" && <ProgramsView />}

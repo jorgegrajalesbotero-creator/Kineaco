@@ -5,7 +5,7 @@ import { useScrollMemory } from "@/lib/useScrollMemory";
 import { useBackClose } from "@/lib/backStack";
 import { rememberNav } from "@/lib/navMemory";
 import { ReloadLink } from "@/components/ui/ReloadLink";
-import { Activity, ArrowLeft, Calendar, Camera, ChevronDown, ChevronRight, ClipboardCheck, Download, Dumbbell, Eye, TrendingUp, Lock, MessageCircle, PlusCircle, Ruler, UserCog, Utensils } from "lucide-react";
+import { Activity, ArrowLeft, Calendar, Camera, ChevronDown, ChevronRight, ClipboardCheck, Download, Dumbbell, Eye, TrendingUp, Lock, MessageCircle, PlusCircle, Ruler, UserCog, Utensils, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { buildReportPdf } from "@/lib/planPdf";
 import { usePdfPreview } from "@/components/ui/PdfPreview";
@@ -27,6 +27,7 @@ import { PhotosPanel } from "./PhotosPanel";
 import { PlanPanel } from "./PlanPanel";
 import { RoutinePreviewPanel } from "./RoutinePreviewPanel";
 import { SelfWorkoutsPanel } from "./SelfWorkoutsPanel";
+import { BillingPanel } from "./BillingPanel";
 
 const PANELS = {
   messages: MessagesPanel,
@@ -43,6 +44,7 @@ const PANELS = {
   measurements: MeasurementsPanel,
   exercises: ExerciseHistoryPanel,
   selfworkouts: SelfWorkoutsPanel,
+  billing: BillingPanel,
 };
 
 export const PANEL_KEYS = Object.keys(PANELS);
@@ -53,7 +55,7 @@ const GROUPS = [
   { title: "Entrenamiento", icon: Calendar, items: [["Planeación (fases, rutinas y cargas)", "plan", Calendar], ["Extras: remates, intermitentes y entrenos adicionales", "extras", PlusCircle], ["Semana base (días fijos)", "days", Activity]] },
   { title: "Progreso", icon: TrendingUp, items: [["Progreso por ejercicio (sugerido vs. real, gráficos e historial)", "exercises", Dumbbell], ["Entrenos por su cuenta (correr, bici, deporte...)", "selfworkouts", Activity], ["Logros e informe PDF", "compare", TrendingUp], ["Medidas", "measurements", Ruler], ["Fotos", "photos", Camera]] },
   { title: "Nutrición", icon: Utensils, items: [["Nutrición y comidas registradas", "nutrition", Utensils]] },
-  { title: "Cuenta", icon: Lock, items: [["Acceso y ficha de ingreso", "access", Lock], ["Nombre, correo y eliminar cuenta", "account", UserCog]] },
+  { title: "Cuenta", icon: Lock, items: [["Acceso y ficha de ingreso", "access", Lock], ["Pagos y cobro", "billing", Wallet], ["Nombre, correo y eliminar cuenta", "account", UserCog]] },
 ];
 
 // Ficha de un alumno, por niveles: camaleón (check-in) → ver su rutina → Mensajes y PDF → grupos desplegables
