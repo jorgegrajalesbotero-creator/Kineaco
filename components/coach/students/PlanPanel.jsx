@@ -15,7 +15,7 @@ import { PanelLayout } from "./PanelLayout";
 import { PlanPhasesEditor } from "./PlanPhasesEditor";
 import { PlanLoadsEditor } from "./PlanLoadsEditor";
 import { DAY_GOALS, cellKey, phaseType, planWeeks } from "@/lib/loadCalc";
-import { PLAN_MODELS, defaultDayGoals, modelPhases, planModel } from "@/lib/planModels";
+import { PLAN_DURATIONS, PLAN_MODELS, defaultDayGoals, modelPhasesFor, planModel } from "@/lib/planModels";
 import { Select } from "@/components/ui/Select";
 
 const MAX_WEEKS = 52;
@@ -170,8 +170,19 @@ export function PlanPanel({ student, onClose, onOpenPanel }) {
   }
   useEffect(() => { load(); }, [student.id]);
 
+  // Semana base del alumno (sus días fijos) como { Lunes: [rutina, ...] }: con eso se llenan las semanas del plan nuevo
+  const baseWeek = () => {
+    const map = {};
+    [...fixed].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)).forEach((a) => {
+      if (a.routine_id) map[a.day_label] = [...(map[a.day_label] || []), a.routine_id];
+    });
+    return map;
+  };
+  // Plan nuevo: ya sale armado (ATR de 1 mes, con las rutinas de su semana base). Con elegir
+  // el tipo y la duración se vuelve a armar solo.
   const startNew = () => {
-    setEditing({ id: null, name: "", start: suggestedStart(plans), weeks: 4, data: emptyWeeks(4), phases: [], weekOv: {}, loads: [], cells: {}, changes: [], model: "atr", dayGoals: {} });
+    const base = baseWeek();
+    setEditing({ id: null, name: "", start: suggestedStart(plans), weeks: 4, data: Array.from({ length: 4 }, () => JSON.parse(JSON.stringify(base))), phases: modelPhasesFor("atr", 4), weekOv: {}, loads: [], cells: {}, changes: [], model: "atr", dayGoals: {}, phasesAuto: true, autoRoutines: Object.keys(base).length > 0 });
     setTab("rutinas");
     setWeek(0);
   };
@@ -246,11 +257,19 @@ export function PlanPanel({ student, onClose, onOpenPanel }) {
   const setWeeks = (n) =>
     setEditing((e) => ({ ...e, weeks: n, data: Array.from({ length: n }, (_, i) => e.data[i] || {}) }));
   // Con fases, la duración del plan es la suma de sus semanas
-  const setPhases = (phases) =>
+  const setPhases = (phases, { auto = false } = {}) =>
     setEditing((e) => {
       const n = phases.length > 0 ? Math.min(MAX_WEEKS, Math.max(1, phaseWeeksTotal(phases))) : e.weeks;
-      return { ...e, phases, weeks: n, data: Array.from({ length: n }, (_, i) => e.data[i] || {}) };
+      const base = e.autoRoutines ? baseWeek() : {};
+      return { ...e, phases, phasesAuto: auto, weeks: n, data: Array.from({ length: n }, (_, i) => e.data[i] || JSON.parse(JSON.stringify(base))) };
     });
+  // Tipo + duración → fases y semanas armadas solas. Solo pregunta si las fases se editaron a mano.
+  const rebuildPlan = (modelKey, weeks) => {
+    const m = planModel(modelKey);
+    if (editing.phases.length > 0 && !editing.phasesAuto && !confirm(`¿Armar de nuevo las fases (${m.label}, ${weeks} semanas)? Las fases que editaste se reemplazan; las rutinas y las cargas no cambian.`)) return false;
+    setPhases(modelPhasesFor(modelKey, weeks), { auto: true });
+    return true;
+  };
   // Repetir la semana actual: se duplica (rutinas, % y pesos escritos) y las siguientes se corren una semana
   const repeatWeek = () =>
     setEditing((e) => {
@@ -517,9 +536,12 @@ export function PlanPanel({ student, onClose, onOpenPanel }) {
     const model = planModel(editing.model);
     // Cambiar el tipo: si no hay fases, se ponen las del tipo; si hay, se pregunta
     const chooseModel = (key) => {
-      const m = planModel(key);
       setEditing((x) => ({ ...x, model: key, dayGoals: key === "ondulante_diaria" && !Object.values(x.dayGoals || {}).some(Boolean) ? defaultDayGoals(trainingDaysOf(x.data)) : x.dayGoals }));
-      if (editing.phases.length === 0 || confirm(`¿Poner las fases de ${m.label}? Las fases actuales se reemplazan; las rutinas y las cargas no cambian.`)) setPhases(modelPhases(key));
+      rebuildPlan(key, editing.weeks);
+    };
+    const chooseDuration = (n) => {
+      if (editing.phases.length === 0) return setWeeks(n);
+      rebuildPlan(editing.model, n);
     };
     return (
       <PanelLayout title={editing.id ? "Editar plan" : "Nuevo plan"} subtitle={student.name} onClose={closeEditor} width="max-w-4xl">
@@ -542,18 +564,21 @@ export function PlanPanel({ student, onClose, onOpenPanel }) {
               Siempre arranca un lunes: {fmtDay(parseDate(startMonday))} → termina el {fmtDay(addDays(parseDate(startMonday), editing.weeks * 7 - 1), true)}
             </span>
           </label>
-          <label className="block">
+          <div className="block">
             <span className="text-muted text-xs">Duración</span>
-            {editing.phases.length > 0 ? (
-              <p className={`${input} mt-1 text-soft`}>{editing.weeks} semanas (suma de las fases)</p>
-            ) : (
-              <Select value={editing.weeks} onChange={(e) => setWeeks(Number(e.target.value))} className="w-full mt-1">
+            <div className="flex flex-wrap gap-1.5 mt-1">
+              {PLAN_DURATIONS.map((d) => (
+                <button key={d.weeks} type="button" onClick={() => chooseDuration(d.weeks)}
+                  className={`text-xs rounded-full px-3 py-1.5 ${editing.weeks === d.weeks ? "bg-accent text-app font-semibold" : "bg-field text-soft hover:text-ink"}`}>{d.label}</button>
+              ))}
+              <Select value={editing.weeks} onChange={(e) => chooseDuration(Number(e.target.value))} className="w-28" aria-label="Otra duración">
                 {Array.from({ length: MAX_WEEKS }, (_, i) => i + 1).map((n) => (
-                  <option key={n} value={n}>{n} {n === 1 ? "semana" : "semanas"}{n === 4 ? " (1 mes)" : n === 6 ? " (mes y medio)" : ""}</option>
+                  <option key={n} value={n}>{n} {n === 1 ? "semana" : "semanas"}</option>
                 ))}
               </Select>
-            )}
-          </label>
+            </div>
+            <span className="text-muted text-[11px]">Las fases y las semanas se reparten solas según el tipo.</span>
+          </div>
         </div>
 
         <div className="bg-card rounded-xl p-4 mb-4">
@@ -587,9 +612,11 @@ export function PlanPanel({ student, onClose, onOpenPanel }) {
         <div className="bg-card rounded-xl p-4 mb-4">
           <div className="flex items-center justify-between gap-2 mb-2">
             <p className="text-ink text-sm font-medium flex items-center gap-2"><Layers size={15} className="text-accent" /> Fases</p>
-            <button onClick={() => { if (editing.phases.length === 0 || confirm(`¿Reemplazar las fases por las de ${model.label}? Las rutinas y las cargas no cambian.`)) setPhases(modelPhases(model.key)); }} className={chip}>
-              {editing.phases.length === 0 ? `Usar fases de ${model.label}` : "Volver a las fases del tipo"}
-            </button>
+            {!editing.phasesAuto && (
+              <button onClick={() => rebuildPlan(model.key, editing.weeks || 4)} className={chip}>
+                {editing.phases.length === 0 ? `Usar fases de ${model.label}` : "Volver a armarlas solas"}
+              </button>
+            )}
           </div>
           <p className="text-muted text-xs mb-3">
             {model.key === "rir"
@@ -598,7 +625,7 @@ export function PlanPanel({ student, onClose, onOpenPanel }) {
                 ? "La fase da las series. El peso y el rango de reps de cada ejercicio se ponen en Cargas y ejercicios: el peso sube solo cuando el alumno llega al tope del rango."
                 : "Cada fase tiene su % del RM de inicio y de fin: la app los reparte entre sus semanas y calcula los pesos en Cargas. Todo se puede cambiar. Sin fases, el plan es solo de rutinas."}
           </p>
-          <PlanPhasesEditor phases={editing.phases} onChange={setPhases} showRir={!!model.showRir} types={model.phaseTypes} hidePct={!!model.hidePct} />
+          <PlanPhasesEditor phases={editing.phases} onChange={(ph) => setPhases(ph)} showRir={!!model.showRir} types={model.phaseTypes} hidePct={!!model.hidePct} />
         </div>
 
         <div className="flex gap-1 bg-card rounded-xl p-1 mb-4">
