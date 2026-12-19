@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getClock, isFinished, openClock, resetClock, startClock, stopAlarm, switchToPending } from "@/lib/clockStore";
+import { getClock, isFinished, openClock, resetClock, startClock, stopAlarm, switchToPending, syncClockExercises } from "@/lib/clockStore";
 
 const T1 = { mode: "tabata", work: 20, rest: 10, rounds: 2 };
 const T2 = { mode: "tabata", work: 40, rest: 20, rounds: 3 };
@@ -36,5 +36,16 @@ describe("reloj: un intermitente detrás de otro", () => {
     stopAlarm();
     expect(getClock().run).toBe(null);
     expect(getClock().open).toBe(false);
+  });
+  it("si el coach cambia un ejercicio del bloque, el Tabata que corre toma el nuevo", () => {
+    resetClock();
+    const ref = { part: 0, block: "b1", index: 0 };
+    openClock({ preset: T1, dayLabel: "Lunes", fromRoutine: true, blockRef: ref, exercises: [{ name: "Burpees", itemKey: "k1" }, { name: "Saltos", itemKey: "k2" }] });
+    startClock();
+    syncClockExercises({ dayLabel: "Martes", blockRef: ref, exercises: [{ name: "Otro día", itemKey: "x" }] });
+    expect(getClock().exercises[0].name).toBe("Burpees");
+    syncClockExercises({ dayLabel: "Lunes", blockRef: ref, exercises: [{ name: "Escaladores", itemKey: "k3" }, { name: "Saltos", itemKey: "k2" }] });
+    expect(getClock().exercises.map((e) => e.name)).toEqual(["Escaladores", "Saltos"]);
+    expect(getClock().exercises[0].itemKey).toBe("k3");
   });
 });

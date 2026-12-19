@@ -12,7 +12,7 @@ import { safeHttpUrl } from "@/lib/url";
 import { formatWeight, useWeightUnit } from "@/lib/weightUnits";
 import { youtubeVideo } from "@/lib/youtube";
 import { Confetti } from "@/components/ui/Confetti";
-import { openClock, startRest as startRestClock, stopRest } from "@/lib/clockStore";
+import { getClock, openClock, startRest as startRestClock, stopRest, syncClockExercises } from "@/lib/clockStore";
 import { timerLabel } from "@/lib/clock";
 import { useClockExercise } from "@/lib/useClockExercise";
 import { SetLogger } from "@/components/student/SetLogger";
@@ -432,6 +432,22 @@ export function RoutineScreen({ routine, userId, pet = null, onClose, onToggle, 
       targetReps: ex.targetReps,
     }));
 
+  // Si el coach cambia un ejercicio del bloque mientras su Tabata / AMRAP corre, el reloj toma la lista
+  // nueva al instante (cuál toca, cuál sigue y qué se marca). El bloque se busca por su id o por su lugar
+  // (si la rutina se copió solo para el alumno, los ids cambian).
+  useEffect(() => {
+    if (preview) return;
+    const s = getClock();
+    const ref = s.blockRef;
+    if (!s.run || !s.fromRoutine || !ref || s.dayLabel !== routine.day_label) return;
+    const part = (routine.parts || [routine]).find((p) => (p.partIndex ?? 0) === ref.part);
+    if (!part) return;
+    const block = ref.block == null ? part
+      : (part.blocks || []).find((b) => String(b.id) === String(ref.block)) || (ref.index >= 0 ? (part.blocks || [])[ref.index] : null);
+    if (!block) return;
+    syncClockExercises({ dayLabel: routine.day_label, blockRef: ref, exercises: clockExercisesOf(part, block) });
+  }, [routine]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Indicaciones del coach: las de un bloque, o las del día entero (b === part).
   // El alumno las lee; el coach, mirando la rutina del alumno, las puede escribir con un toque.
   const noteBox = (part, b, texto) => {
@@ -494,7 +510,7 @@ export function RoutineScreen({ routine, userId, pet = null, onClose, onToggle, 
     }
     if (!b.timer) return null;
     return (
-      <button onClick={() => openClock({ preset: b.timer, exercises: clockExercisesOf(part, b), dayLabel: routine.day_label, fromRoutine: !preview })} className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 mb-2 bg-accent/15 border border-accent/30 text-left active:scale-[0.99] transition-transform">
+      <button onClick={() => openClock({ preset: b.timer, exercises: clockExercisesOf(part, b), dayLabel: routine.day_label, fromRoutine: !preview, blockRef: { part: part.partIndex ?? 0, block: b === part ? null : b.id, index: b === part ? -1 : (part.blocks || []).indexOf(b) } })} className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 mb-2 bg-accent/15 border border-accent/30 text-left active:scale-[0.99] transition-transform">
         <span className="w-8 h-8 rounded-lg bg-accent text-app flex items-center justify-center shrink-0"><Timer size={16} /></span>
         <span className="flex-1 min-w-0">
           <span className="block text-ink text-sm font-medium">{timerLabel(b.timer, tr)}</span>

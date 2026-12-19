@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { PLAN_MODELS, defaultDayGoals, modelPhases, planModel } from "@/lib/planModels";
+import { PLAN_MODELS, defaultDayGoals, modelPhases, modelPhasesFor, planModel, splitWeeks } from "@/lib/planModels";
 import { planWeeks } from "@/lib/loadCalc";
 
 describe("tipos de planeación", () => {
@@ -32,5 +32,17 @@ describe("tipos de planeación", () => {
   });
   it("objetivos de partida por día", () => {
     expect(defaultDayGoals(["Lunes", "Miércoles", "Viernes"])).toEqual({ Lunes: "fuerza", "Miércoles": "hipertrofia", Viernes: "resistencia" });
+  });
+  it("reparte las semanas solas según la duración", () => {
+    expect(splitWeeks(7, [4, 4, 3])).toEqual([3, 2, 2]);
+    expect(splitWeeks(2, [4, 3, 2])).toEqual([1, 1]);
+    const sum = (ph) => ph.reduce((t, p) => t + Number(p.weeks), 0);
+    PLAN_MODELS.forEach((m) => {
+      [1, 3, 4, 6, 8, 12, 16].forEach((w) => expect(sum(modelPhasesFor(m.key, w))).toBe(w));
+    });
+    expect(modelPhasesFor("lineal", 8).map((p) => [p.phase_type, p.weeks])).toEqual([["hipertrofia", "3"], ["fuerza", "2"], ["maxima", "2"], ["descarga", "1"]]);
+    expect(modelPhasesFor("atr", 4).map((p) => [p.phase_type, p.weeks])).toEqual([["acumulacion", "2"], ["transformacion", "1"], ["realizacion", "1"]]);
+    expect(modelPhasesFor("ondulante_semanal", 5).map((p) => p.phase_type)).toEqual(["fuerza", "hipertrofia", "resistencia", "fuerza", "hipertrofia"]);
+    expect(modelPhasesFor("ondulante_diaria", 4).map((p) => p.phase_type)).toEqual(["progresion"]);
   });
 });
