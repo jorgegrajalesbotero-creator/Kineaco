@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { habitList, macroTargets, sumMacros, waterTarget } from "@/lib/nutrition";
 import { MealThumb } from "@/components/student/nutrition/NutritionWidgets";
 import { NutritionCoachSettings } from "./NutritionCoachSettings";
+import { MealPlanEditor } from "./MealPlanEditor";
 
 const MEAL_COLS = "id, log_date, meal_type, description, calories, protein_g, created_at";
 
@@ -17,6 +18,7 @@ export function NutritionPanel({ student, onClose }) {
   const [unit] = useWeightUnit();
   const [nutritionData, setNutritionData] = useState(null);
   const [settings, setSettings] = useState(undefined);
+  const [mealPlan, setMealPlan] = useState(undefined);
   const [mealLogs, setMealLogs] = useState([]);
   const [water, setWater] = useState({});
   const [habitLogs, setHabitLogs] = useState([]);
@@ -32,7 +34,7 @@ export function NutritionPanel({ student, onClose }) {
       const meals = (cols) =>
         supabase.from("meal_logs").select(cols).eq("user_id", student.id).gte("log_date", from)
           .order("log_date", { ascending: false }).order("created_at", { ascending: true });
-      const [{ data }, cfg, full, w, h] = await Promise.all([
+      const [{ data }, cfg, full, w, h, mp] = await Promise.all([
         supabase
           .from("nutrition_profiles")
           .select("weight_kg, height_cm, age, gender, activity_level, goal, target_calories, protein_g, updated_at")
@@ -42,6 +44,7 @@ export function NutritionPanel({ student, onClose }) {
         meals(MEAL_COLS + ", carbs_g, fat_g, photo_path"),
         supabase.from("water_logs").select("log_date, ml").eq("user_id", student.id).gte("log_date", from),
         supabase.from("habit_logs").select("log_date, habit").eq("user_id", student.id).gte("log_date", from),
+        supabase.from("meal_plans").select("plan, note").eq("user_id", student.id).maybeSingle(),
       ]);
       const mealRes = full.error ? await meals(MEAL_COLS) : full;
       setNutritionData(data || null);
@@ -49,6 +52,7 @@ export function NutritionPanel({ student, onClose }) {
       setMealLogs(mealRes.data || []);
       setWater(Object.fromEntries((w.data || []).map((r) => [r.log_date, r.ml])));
       setHabitLogs(h.data || []);
+      setMealPlan(mp.error ? false : mp.data || null); // false = aún no se corrió el SQL
       setLoadingNutrition(false);
       const paths = (mealRes.data || []).map((m) => m.photo_path).filter(Boolean);
       if (paths.length) {
@@ -107,6 +111,10 @@ export function NutritionPanel({ student, onClose }) {
           settings={settings || null}
           onSaved={(row) => setSettings(row)}
         />
+      )}
+
+      {!loadingNutrition && mealPlan !== false && (
+        <MealPlanEditor key={student.id} student={student} initial={mealPlan} targetKcal={targets.calories} />
       )}
 
       {!loadingNutrition && (() => {

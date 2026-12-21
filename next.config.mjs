@@ -7,7 +7,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const supabaseHost = supabaseUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 // Política de contenido: el navegador solo carga scripts, imágenes y conexiones
-// desde la propia app y desde Supabase. Bloquea código inyectado desde otros sitios.
+// desde la propia app y desde Supabase (y consulta Open Food Facts). Bloquea código inyectado desde otros sitios.
 //
 // frame-src: la única página externa que se puede incrustar es el reproductor de
 // YouTube "sin cookies", para ver el video del ejercicio dentro de la rutina
@@ -25,7 +25,8 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob:${supabaseHost ? ` https://${supabaseHost}` : ""}`,
   "font-src 'self' data:",
-  `connect-src 'self'${supabaseHost ? ` https://${supabaseHost} wss://${supabaseHost}` : ""}${isDev ? " ws: wss:" : ""}`,
+  // Open Food Facts: buscador de productos de paquete y código de barras (Nutrición)
+  `connect-src 'self'${supabaseHost ? ` https://${supabaseHost} wss://${supabaseHost}` : ""} https://world.openfoodfacts.org${isDev ? " ws: wss:" : ""}`,
   "media-src 'self' blob:",
   // Service worker de las notificaciones (public/sw.js) y manifest de la app instalable
   "worker-src 'self'",
