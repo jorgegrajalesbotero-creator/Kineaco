@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
+import { FileText, MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { CURRENCIES, PAY_METHODS, coverage, formatMoney, methodLabel, payStatus, reminderText, statusLabel, waLink, ymd } from "@/lib/payments";
+import { buildReceiptPdf, issuerReady, receiptFileName, receiptNumber, shareOrDownload } from "@/lib/receipt";
+import { ReceiptIssuerSheet, loadIssuer } from "./ReceiptIssuerForm";
 
 export const PLAN_PRESETS = [
   { plan: "Plan completo", price: 320000 },
@@ -31,6 +33,25 @@ export function BillingEditor({ student, onChanged }) {
   const [editingFicha, setEditingFicha] = useState(false);
   const [paying, setPaying] = useState(false);
   const [editPay, setEditPay] = useState(null);
+  const [issuerOpen, setIssuerOpen] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState(null);
+
+  // Recibo de pago en PDF: en el celular se comparte (WhatsApp, correo…); en el computador se descarga
+  const makeReceipt = async (p) => {
+    setReceiptBusy(p.id);
+    try {
+      const { issuer, missing: m } = await loadIssuer();
+      if (m) return alert("Falta correr el SQL del recibo en Supabase.");
+      if (!issuerReady(issuer)) { setIssuerOpen(true); return; }
+      const st = { name: student.full_name, doc_id: billing?.doc_id, address: billing?.address, city: billing?.city, phone: billing?.phone, email: billing?.email };
+      const blob = buildReceiptPdf({ issuer, student: st, payment: p });
+      await shareOrDownload(blob, receiptFileName(p, student.full_name), `Recibo de pago N.º ${receiptNumber(p.receipt_no)}`);
+    } catch {
+      alert("No se pudo hacer el recibo.");
+    } finally {
+      setReceiptBusy(null);
+    }
+  };
 
   async function load() {
     const [b, p, a] = await Promise.all([
@@ -82,6 +103,7 @@ export function BillingEditor({ student, onChanged }) {
         </div>
       </div>
 
+      {issuerOpen && <ReceiptIssuerSheet onClose={() => setIssuerOpen(false)} />}
       {editingFicha && <FichaForm student={student} billing={billing} onCancel={billing ? () => setEditingFicha(false) : null} onSaved={async () => { setEditingFicha(false); await afterSave(); }} />}
       {(paying || editPay) && (
         <PaymentForm student={student} billing={billing} accessUntil={accessUntil} payment={editPay}
@@ -104,6 +126,7 @@ export function BillingEditor({ student, onChanged }) {
                   </p>
                   {p.note && <p className="text-soft text-[11px] mt-0.5 break-words">{p.note}</p>}
                 </div>
+                <button onClick={() => makeReceipt(p)} disabled={receiptBusy === p.id} aria-label="Recibo de pago" title="Recibo de pago" className="w-8 h-8 rounded-lg text-accent hover:bg-field flex items-center justify-center disabled:opacity-50"><FileText size={15} /></button>
                 <button onClick={() => { setEditPay(p); setPaying(false); }} aria-label="Editar pago" className="w-8 h-8 rounded-lg text-soft hover:text-ink flex items-center justify-center"><Pencil size={14} /></button>
                 <button onClick={async () => {
                   if (!confirm(`¿Borrar el pago de ${formatMoney(p.amount, p.currency)} del ${fmtDay(p.paid_on)}? Si es el último, el vencimiento vuelve a como estaba antes.`)) return;
@@ -128,6 +151,10 @@ function FichaForm({ student, billing, onCancel, onSaved }) {
   const [phone, setPhone] = useState(billing?.phone || "");
   const [note, setNote] = useState(billing?.note || "");
   const [active, setActive] = useState(billing?.active !== false);
+  const [docId, setDocId] = useState(billing?.doc_id || "");
+  const [address, setAddress] = useState(billing?.address || "");
+  const [city, setCity] = useState(billing?.city || "");
+  const [email, setEmail] = useState(billing?.email || "");
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -136,6 +163,7 @@ function FichaForm({ student, billing, onCancel, onSaved }) {
     const { error } = await supabase.from("student_billing").upsert({
       user_id: student.id, plan: plan.trim().slice(0, 60), price: Number(price) || 0, currency, method,
       phone: phone.trim() || null, note: note.trim() || null, active, updated_at: new Date().toISOString(),
+      doc_id: docId.trim() || null, address: address.trim() || null, city: city.trim() || null, email: email.trim() || null,
     });
     setBusy(false);
     if (error) return alert("No se pudo guardar la ficha.");
@@ -157,6 +185,11 @@ function FichaForm({ student, billing, onCancel, onSaved }) {
         <label><span className={label}>Moneda</span><select value={currency} onChange={(e) => setCurrency(e.target.value)} className={field}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label><span className={label}>Medio de pago</span><select value={method} onChange={(e) => setMethod(e.target.value)} className={field}>{PAY_METHODS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}</select></label>
         <label><span className={label}>WhatsApp</span><input inputMode="tel" value={phone} maxLength={25} onChange={(e) => setPhone(e.target.value)} placeholder="300 123 4567" className={field} /></label>
+        <p className="col-span-2 text-muted text-[11px] mt-1">Para el recibo (opcional)</p>
+        <label><span className={label}>Cédula</span><input inputMode="numeric" value={docId} maxLength={30} onChange={(e) => setDocId(e.target.value)} className={field} /></label>
+        <label><span className={label}>Ciudad</span><input value={city} maxLength={60} onChange={(e) => setCity(e.target.value)} placeholder="Medellín" className={field} /></label>
+        <label className="col-span-2"><span className={label}>Dirección</span><input value={address} maxLength={120} onChange={(e) => setAddress(e.target.value)} className={field} /></label>
+        <label className="col-span-2"><span className={label}>Correo</span><input inputMode="email" value={email} maxLength={120} onChange={(e) => setEmail(e.target.value)} className={field} /></label>
         <label className="col-span-2"><span className={label}>Nota (solo la ves vos)</span><input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: paga los 5 de cada mes" className={field} /></label>
       </div>
       <label className="flex items-center gap-2 text-sm text-soft"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Cobro activo (si lo apagás, no cuenta en «por cobrar»)</label>
