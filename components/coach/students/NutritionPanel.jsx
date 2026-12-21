@@ -6,12 +6,21 @@ import { localDateString } from "@/lib/dates";
 import { PanelLayout } from "./PanelLayout";
 import { useWeightUnit, weightLabel } from "@/lib/weightUnits";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { habitList, macroTargets, sumMacros, waterTarget } from "@/lib/nutrition";
+import { MealThumb } from "@/components/student/nutrition/NutritionWidgets";
+import { NutritionCoachSettings } from "./NutritionCoachSettings";
 
-// Datos de nutrición del alumno y sus comidas de los últimos 14 días
+const MEAL_COLS = "id, log_date, meal_type, description, calories, protein_g, created_at";
+
+// Datos de nutrición del alumno, sus metas y lo que registró los últimos 14 días
 export function NutritionPanel({ student, onClose }) {
   const [unit] = useWeightUnit();
   const [nutritionData, setNutritionData] = useState(null);
+  const [settings, setSettings] = useState(undefined);
   const [mealLogs, setMealLogs] = useState([]);
+  const [water, setWater] = useState({});
+  const [habitLogs, setHabitLogs] = useState([]);
+  const [photoUrls, setPhotoUrls] = useState({});
   const [loadingNutrition, setLoadingNutrition] = useState(true);
 
   useEffect(() => {
@@ -19,26 +28,43 @@ export function NutritionPanel({ student, onClose }) {
       setLoadingNutrition(true);
       const since = new Date();
       since.setDate(since.getDate() - 13);
-      const [{ data }, { data: meals }] = await Promise.all([
+      const from = localDateString(since);
+      const meals = (cols) =>
+        supabase.from("meal_logs").select(cols).eq("user_id", student.id).gte("log_date", from)
+          .order("log_date", { ascending: false }).order("created_at", { ascending: true });
+      const [{ data }, cfg, full, w, h] = await Promise.all([
         supabase
           .from("nutrition_profiles")
           .select("weight_kg, height_cm, age, gender, activity_level, goal, target_calories, protein_g, updated_at")
           .eq("user_id", student.id)
           .maybeSingle(),
-        supabase
-          .from("meal_logs")
-          .select("id, log_date, meal_type, description, calories, protein_g, created_at")
-          .eq("user_id", student.id)
-          .gte("log_date", localDateString(since))
-          .order("log_date", { ascending: false })
-          .order("created_at", { ascending: true }),
+        supabase.from("nutrition_coach_settings").select("calories, protein_g, carbs_g, fat_g, water_ml, habits").eq("user_id", student.id).maybeSingle(),
+        meals(MEAL_COLS + ", carbs_g, fat_g, photo_path"),
+        supabase.from("water_logs").select("log_date, ml").eq("user_id", student.id).gte("log_date", from),
+        supabase.from("habit_logs").select("log_date, habit").eq("user_id", student.id).gte("log_date", from),
       ]);
+      const mealRes = full.error ? await meals(MEAL_COLS) : full;
       setNutritionData(data || null);
-      setMealLogs(meals || []);
+      setSettings(cfg.error ? false : cfg.data || null); // false = aún no se corrió el SQL
+      setMealLogs(mealRes.data || []);
+      setWater(Object.fromEntries((w.data || []).map((r) => [r.log_date, r.ml])));
+      setHabitLogs(h.data || []);
       setLoadingNutrition(false);
+      const paths = (mealRes.data || []).map((m) => m.photo_path).filter(Boolean);
+      if (paths.length) {
+        const { data: signed } = await supabase.storage.from("meal-photos").createSignedUrls(paths, 3600);
+        const map = {};
+        (signed || []).forEach((s) => { if (s.signedUrl) map[s.path] = s.signedUrl; });
+        setPhotoUrls(map);
+      }
     }
     load();
   }, [student.id]);
+
+  const targets = macroTargets({ calories: nutritionData?.target_calories, weightKg: nutritionData?.weight_kg, protein: nutritionData?.protein_g, coach: settings || null });
+  const waterGoal = waterTarget(nutritionData?.weight_kg, settings ? settings.water_ml : null);
+  const habits = habitList(settings ? settings.habits : null);
+  const fmt = (n) => Number(n).toLocaleString("es-CO", { maximumFractionDigits: 0 });
 
   return (
     <PanelLayout title="Nutrición" subtitle={student.name} onClose={onClose}>
@@ -56,14 +82,15 @@ export function NutritionPanel({ student, onClose }) {
             <div><p className="text-muted text-xs mb-0.5">Actividad</p><p className="text-ink text-sm capitalize">{nutritionData.activity_level}</p></div>
             <div><p className="text-muted text-xs mb-0.5">Objetivo</p><p className="text-ink text-sm capitalize">{nutritionData.goal}</p></div>
           </div>
-          <div className="border-t border-field pt-3 flex items-center justify-between">
+          <div className="border-t border-field pt-3 flex items-center justify-between gap-3">
             <div>
-              <p className="text-muted text-xs mb-0.5">Calorías objetivo</p>
-              <p className="text-accent text-2xl font-semibold">{nutritionData.target_calories} <span className="text-sm text-soft font-normal">kcal/día</span></p>
+              <p className="text-muted text-xs mb-0.5">Meta de calorías</p>
+              <p className="text-accent text-2xl font-semibold">{targets.calories ? fmt(targets.calories) : "—"} <span className="text-sm text-soft font-normal">kcal/día</span></p>
             </div>
-            <div className="text-right">
-              <p className="text-muted text-xs mb-0.5">Proteína sugerida</p>
-              <p className="text-ink text-sm">{nutritionData.protein_g} g/día</p>
+            <div className="text-right text-xs text-soft space-y-0.5">
+              <p>Proteína {targets.protein ?? "—"} g · Carbos {targets.carbs ?? "—"} g · Grasas {targets.fat ?? "—"} g</p>
+              <p>Agua {(waterGoal / 1000).toLocaleString("es-CO", { maximumFractionDigits: 1 })} L</p>
+              {settings && <p className="text-accent">Con tus ajustes</p>}
             </div>
           </div>
           <p className="text-muted text-[10px] pt-2">
@@ -71,19 +98,32 @@ export function NutritionPanel({ student, onClose }) {
           </p>
         </div>
       )}
+
+      {!loadingNutrition && settings !== false && (
+        <NutritionCoachSettings
+          key={student.id}
+          student={student}
+          profile={nutritionData}
+          settings={settings || null}
+          onSaved={(row) => setSettings(row)}
+        />
+      )}
+
       {!loadingNutrition && (() => {
         const mealOrder = ["desayuno", "almuerzo", "cena", "snack"];
         const mealLabels = { desayuno: "Desayuno", almuerzo: "Almuerzo", cena: "Cena", snack: "Snack" };
-        const days = [];
-        mealLogs.forEach((m) => {
-          let day = days.find((d) => d.date === m.log_date);
-          if (!day) { day = { date: m.log_date, items: [] }; days.push(day); }
-          day.items.push(m);
-        });
-        const fmt = (n) => Number(n).toLocaleString("es-CO", { maximumFractionDigits: 0 });
+        const dates = new Set([...mealLogs.map((m) => m.log_date), ...Object.keys(water).filter((d) => water[d] > 0), ...habitLogs.map((l) => l.log_date)]);
+        const days = [...dates].sort().reverse().map((date) => ({ date, items: mealLogs.filter((m) => m.log_date === date) }));
+        const habitIds = new Set(habits.map((h) => h.id));
+        const line = (m) => [
+          m.calories != null && `${fmt(m.calories)} kcal`,
+          m.protein_g != null && `P ${fmt(m.protein_g)}`,
+          m.carbs_g != null && `C ${fmt(m.carbs_g)}`,
+          m.fat_g != null && `G ${fmt(m.fat_g)}`,
+        ].filter(Boolean).join(" · ");
         return (
           <div className="mt-6">
-            <p className="text-ink text-sm font-medium">Comidas registradas</p>
+            <p className="text-ink text-sm font-medium">Lo que registró</p>
             <p className="text-muted text-xs mb-3">Últimos 14 días</p>
             {days.length === 0 ? (
               <div className="bg-card rounded-xl p-5">
@@ -92,27 +132,24 @@ export function NutritionPanel({ student, onClose }) {
             ) : (
               <div className="space-y-3">
                 {days.map((d) => {
-                  const withKcal = d.items.filter((m) => m.calories != null);
-                  const withProt = d.items.filter((m) => m.protein_g != null);
-                  const kcal = withKcal.reduce((sum, m) => sum + Number(m.calories), 0);
-                  const prot = withProt.reduce((sum, m) => sum + Number(m.protein_g), 0);
+                  const t = sumMacros(d.items);
+                  const done = habitLogs.filter((l) => l.log_date === d.date && habitIds.has(l.habit)).length;
+                  const ml = water[d.date] || 0;
                   return (
                     <div key={d.date} className="bg-card rounded-xl p-4">
                       <div className="flex items-start justify-between mb-3 gap-3">
                         <p className="text-ink text-sm font-medium capitalize">
                           {new Date(d.date + "T12:00:00").toLocaleDateString("es-CO", { weekday: "long", day: "2-digit", month: "short" })}
                         </p>
-                        <div className="text-right text-xs">
-                          {withKcal.length > 0 && (
-                            <p className="text-accent">
-                              {fmt(kcal)}{nutritionData?.target_calories ? ` / ${fmt(nutritionData.target_calories)}` : ""} kcal
-                            </p>
-                          )}
-                          {withProt.length > 0 && (
+                        <div className="text-right text-xs space-y-0.5">
+                          {t.has.calories && <p className="text-accent">{fmt(t.calories)}{targets.calories ? ` / ${fmt(targets.calories)}` : ""} kcal</p>}
+                          {(t.has.protein || t.has.carbs || t.has.fat) && (
                             <p className="text-soft">
-                              {fmt(prot)}{nutritionData?.protein_g ? ` / ${fmt(nutritionData.protein_g)}` : ""} g proteína
+                              {[t.has.protein && `P ${fmt(t.protein)}`, t.has.carbs && `C ${fmt(t.carbs)}`, t.has.fat && `G ${fmt(t.fat)}`].filter(Boolean).join(" · ")} g
                             </p>
                           )}
+                          {ml > 0 && <p className="text-calm">Agua {(ml / 1000).toLocaleString("es-CO", { maximumFractionDigits: 2 })} / {(waterGoal / 1000).toLocaleString("es-CO", { maximumFractionDigits: 1 })} L</p>}
+                          {done > 0 && <p className="text-soft">Hábitos {done} de {habits.length}</p>}
                         </div>
                       </div>
                       <div className="space-y-2">
@@ -123,15 +160,10 @@ export function NutritionPanel({ student, onClose }) {
                             <div key={type}>
                               <p className="text-muted text-[11px] uppercase tracking-wider mb-1">{mealLabels[type]}</p>
                               {items.map((m) => (
-                                <div key={m.id} className="flex items-start justify-between gap-3 text-sm">
-                                  <p className="text-ink">{m.description}</p>
-                                  {(m.calories != null || m.protein_g != null) && (
-                                    <p className="text-soft text-xs whitespace-nowrap">
-                                      {m.calories != null ? `${fmt(m.calories)} kcal` : ""}
-                                      {m.calories != null && m.protein_g != null ? " · " : ""}
-                                      {m.protein_g != null ? `${fmt(m.protein_g)} g` : ""}
-                                    </p>
-                                  )}
+                                <div key={m.id} className="flex items-center gap-3 text-sm py-0.5">
+                                  <MealThumb url={m.photo_path ? photoUrls[m.photo_path] : null} />
+                                  <p className="text-ink flex-1">{m.description}</p>
+                                  {line(m) && <p className="text-soft text-xs whitespace-nowrap">{line(m)}</p>}
                                 </div>
                               ))}
                             </div>
