@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, Search, Wallet, X } from "lucide-react";
+import { Download, FileText, Search, Wallet, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { fetchAllRows } from "@/lib/fetchAll";
 import { useBackClose } from "@/lib/backStack";
 import { formatMoney, methodLabel, monthLabel, payStatus, pendingTotals, statusLabel, summarize, toCSV, ymd } from "@/lib/payments";
 import { BillingEditor, STATUS_STYLE } from "./BillingEditor";
+import { ReceiptIssuerSheet } from "./ReceiptIssuerForm";
 
 const FILTERS = [
   { key: "todos", label: "Todos" },
@@ -28,6 +29,7 @@ export function AccountsView() {
   const [query, setQuery] = useState("");
   const [currency, setCurrency] = useState("COP");
   const [open, setOpen] = useState(null);
+  const [issuerOpen, setIssuerOpen] = useState(false);
 
   async function load() {
     const probe = await supabase.from("student_billing").select("user_id").limit(1);
@@ -60,8 +62,8 @@ export function AccountsView() {
 
   const exportPayments = () => {
     const csv = toCSV(
-      ["Fecha", "Alumno", "Plan", "Valor", "Moneda", "Medio", "Meses", "Cubre desde", "Cubre hasta", "Nota"],
-      payments.map((p) => [p.paid_on, p.full_name, p.plan || "", p.amount, p.currency, methodLabel(p.method), p.months, p.covers_from || "", p.covers_to || "", p.note || ""]),
+      ["Recibo", "Fecha", "Alumno", "Plan", "Valor", "Moneda", "Medio", "Meses", "Cubre desde", "Cubre hasta", "Nota"],
+      payments.map((p) => [p.receipt_no ?? "", p.paid_on, p.full_name, p.plan || "", p.amount, p.currency, methodLabel(p.method), p.months, p.covers_from || "", p.covers_to || "", p.note || ""]),
     );
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
@@ -93,12 +95,13 @@ export function AccountsView() {
     <div className="p-4 md:p-8 max-w-6xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h1 className="text-ink text-xl font-semibold flex items-center gap-2"><Wallet size={20} className="text-accent" /> Cuentas <span className="text-muted text-sm font-normal capitalize">· {monthName}</span></h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {usesUSD && (
             <div className="flex bg-field rounded-xl p-0.5">
               {["COP", "USD"].map((c) => <button key={c} onClick={() => setCurrency(c)} className={`text-xs px-3 py-1.5 rounded-lg ${currency === c ? "bg-accent text-app font-semibold" : "text-soft"}`}>{c}</button>)}
             </div>
           )}
+          <button onClick={() => setIssuerOpen(true)} className="bg-field text-soft text-sm rounded-xl px-3 py-2 flex items-center gap-1.5"><FileText size={15} /> Datos del recibo</button>
           <button onClick={exportPayments} disabled={!payments.length} className="bg-field text-soft text-sm rounded-xl px-3 py-2 flex items-center gap-1.5 disabled:opacity-50"><Download size={15} /> Exportar a Excel</button>
         </div>
       </div>
@@ -178,6 +181,7 @@ export function AccountsView() {
         </>
       )}
 
+      {issuerOpen && <ReceiptIssuerSheet onClose={() => setIssuerOpen(false)} />}
       {open && <BillingSheet student={open} onClose={() => setOpen(null)} onChanged={load} />}
     </div>
   );

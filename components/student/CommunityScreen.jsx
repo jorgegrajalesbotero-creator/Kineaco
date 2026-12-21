@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import { Award, Flame, Lock, Megaphone, Pencil, Pin, Shirt, Sparkles, Trash2, Trophy, User, Users, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { signedAvatarUrls } from "@/lib/avatars";
-import { tr } from "@/lib/i18n";
+import { appLocale, tr } from "@/lib/i18n";
 import { PET_STATES } from "@/lib/chameleon";
 import { Chameleon } from "@/components/ui/Chameleon";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { challengePct, challengeUnit, createPost, deletePost, HIGHLIGHT_LABEL, loadChallenges, loadFeed, loadMembership, loadMyPet, loadPosts, PET_LEVELS, react, REACTIONS, setHighlight, setMembership, todayExercises, updatePost } from "@/lib/community";
+import { challengePct, challengeUnit, podiumOf, createPost, deletePost, HIGHLIGHT_LABEL, loadChallenges, loadFeed, loadMembership, loadMyPet, loadPosts, PET_LEVELS, react, REACTIONS, setHighlight, setMembership, todayExercises, updatePost } from "@/lib/community";
 import { PET_ITEMS, cleanOutfit, inSeason, progressText } from "@/lib/petItems";
 import { PetCloset } from "@/components/student/PetCloset";
 import { setMyOutfit } from "@/lib/myPet";
@@ -40,6 +40,7 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
   const [myPet, setMyPet] = useState(null); // { trainings, streak_now, streak_best, unlocked, outfit, ... }
   const [closetOpen, setClosetOpen] = useState(false);
   const [openId, setOpenId] = useState(null); // ficha abierta de un miembro
+  const [monthName] = useState(() => new Date().toLocaleDateString(appLocale(), { month: "long" }));
 
   async function load() {
     const m = await loadMembership(supabase, userId);
@@ -126,10 +127,9 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
   const others = feed.filter((m) => !m.is_me);
   const nameOf = (m) => m.display_name || m.first_name || tr("Alumno");
   const outfitOf = (m) => (m.is_me && myPet ? cleanOutfit(myPet.outfit, myPet.unlocked) : m.outfit || {});
-  // Podio de 5: los que más días entrenaron esta semana (y si empatan, la racha)
-  const podium = [...feed].filter((m) => Number(m.week_days) > 0)
-    .sort((a, b) => (b.week_days - a.week_days) || ((b.streak_weeks || 0) - (a.streak_weeks || 0)))
-    .slice(0, 5);
+  // Podio de 5: los que más días entrenaron este mes (y si empatan, la racha). Se reinicia cada mes.
+  const podium = podiumOf(feed, 5);
+  const monthly = feed.some((m) => m.month_days != null);
   // Lo de hoy: récords, ejercicios destacados y quién entrenó
   const todayFeed = feed.filter((m) => m.trained_today).map((m) => ({
     m,
@@ -184,7 +184,7 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
 
       {podium.length > 0 && (
         <div className="bg-card rounded-2xl px-4 pt-4 pb-0 mb-5">
-          <p className="text-ink text-sm font-medium flex items-center gap-1.5 mb-1"><Award size={15} className="text-accent" /> {tr("Los más constantes de la semana")}</p>
+          <p className="text-ink text-sm font-medium flex items-center gap-1.5 mb-1"><Award size={15} className="text-accent" /> {monthly ? tr("Los más constantes de {p0}", { p0: monthName }) : tr("Los más constantes de la semana")}</p>
           <div className="flex items-end justify-center gap-2">
             {/* Orden 4 · 2 · 1 · 3 · 5: el primero en el centro y más alto */}
             {[3, 1, 0, 2, 4].map((idx) => {
@@ -198,7 +198,7 @@ function CommunityBody({ userId, coachMode = false, isStaff = false, header = nu
                   <Chameleon mood={m.pet_mood || 4} level={m.level || 0} outfit={outfitOf(m)} size={pos === 1 ? 78 : pos <= 3 ? 62 : 50} animate={false} className="mx-auto" />
                   <p className="text-ink text-[11px] font-medium truncate mt-1">{nameOf(m)}</p>
                   {m.pet_name && <p className="text-accent text-[10px] truncate">🦎 {m.pet_name}</p>}
-                  <p className="text-muted text-[10px] mb-1 truncate">{tr("{p0} días", { p0: m.week_days })}</p>
+                  <p className="text-muted text-[10px] mb-1 truncate">{tr("{p0} días", { p0: m.podium_days })}</p>
                   <div className={`${h} ${color} rounded-t-xl flex items-start justify-center pt-0.5 text-xs font-semibold`}>{pos}</div>
                 </button>
               );
@@ -458,6 +458,7 @@ function MemberSheet({ m, name, outfit, onReact, onClose }) {
     [m.streak_weeks || 0, tr("semanas de racha")],
     [m.workouts || 0, tr("entrenamientos")],
     [`${m.week_days || 0}/7`, tr("días esta semana")],
+    ...(m.month_days != null ? [[m.month_days, tr("días este mes")]] : []),
     [m.records_month || 0, tr("récords este mes")],
   ];
   return (
