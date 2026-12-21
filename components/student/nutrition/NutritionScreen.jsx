@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { MealLogSection } from "@/components/student/nutrition/MealLogSection";
 import { cleanDecimal, toNumber } from "@/lib/numbers";
 import { WeightInput } from "@/components/ui/WeightInput";
+import { macroTargets } from "@/lib/nutrition";
 
 export const ACTIVITY_LEVELS = [
   { key: "sedentario", get label() { return tr("Sedentario"); }, get desc() { return tr("Poco o nada de ejercicio"); }, factor: 1.2 },
@@ -65,6 +66,7 @@ export function NutritionScreen({ userId, onFirstRoutineAssigned }) {
   const goalObj = GOALS.find((g) => g.key === goal) ?? GOALS[1]; // por defecto: mantener
   const target = Math.round(tdee * (1 + goalObj.pct));
   const protein = Math.round((Number(weight) || 0) * 2);
+  const macros = macroTargets({ calories: target, protein });
 
   const saveNutritionProfile = async () => {
     if (!userId) return;
@@ -178,6 +180,7 @@ export function NutritionScreen({ userId, onFirstRoutineAssigned }) {
           {target}<span className="text-lg text-soft font-normal"> {tr("kcal/día")}</span>
         </p>
         <p className="text-soft text-xs">{tr("Proteína sugerida: ~")}{protein} {tr("g/día")}</p>
+        <p className="text-soft text-xs">{tr("Carbohidratos ~{p0} g · Grasas ~{p1} g", { p0: macros.carbs ?? 0, p1: macros.fat ?? 0 })}</p>
       </div>
 
       <button
