@@ -55,7 +55,7 @@ export function MeasurementsPanel({ student, onClose }) {
               + Registrar
             </button>
           </div>
-          <MeasurementsOverview rows={rows} userId={student.id} fallbackSex={sex} wide />
+          <MeasurementsOverview rows={rows} userId={student.id} fallbackSex={sex} wide studentName={student.name} />
         </>
       )}
     </PanelLayout>

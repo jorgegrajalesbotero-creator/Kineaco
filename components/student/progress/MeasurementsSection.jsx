@@ -10,7 +10,7 @@ import { BodyFigure } from "@/components/ui/BodyFigure";
 import { MeasurementsOverview, loadMeasurements } from "@/components/measurements/MeasurementsOverview";
 
 // Progreso → Medidas corporales: figura con sus medidas, resultados y recordatorio cada 4 semanas
-export function MeasurementsSection({ userId, onOpen }) {
+export function MeasurementsSection({ userId, onOpen, studentName = "" }) {
   const [rows, setRows] = useState(null);
   const [sex, setSex] = useState("mujer");
 
@@ -63,7 +63,7 @@ export function MeasurementsSection({ userId, onOpen }) {
               <ChevronRight size={16} className="text-accent" />
             </button>
           )}
-          <MeasurementsOverview rows={rows} userId={userId} t={tr} locale={appLocale()} fallbackSex={sex} />
+          <MeasurementsOverview rows={rows} userId={userId} t={tr} locale={appLocale()} fallbackSex={sex} studentName={studentName} />
         </>
       )}
     </div>

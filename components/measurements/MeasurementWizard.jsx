@@ -31,7 +31,7 @@ export function MeasurementWizard({ userId, onClose, t = plain, coachMode = fals
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const steps = ["intro", "base", ...TAPE_FIELDS.map((f) => f.key), "summary"];
+  const steps = ["intro", "base", ...TAPE_FIELDS.map((f) => f.key), "health", "summary"];
   const current = steps[step];
   const field = TAPE_FIELDS.find((f) => f.key === current);
   const tapeIndex = TAPE_FIELDS.findIndex((f) => f.key === current);
@@ -55,6 +55,7 @@ export function MeasurementWizard({ userId, onClose, t = plain, coachMode = fals
         height_cm: fmt(base.height_cm ?? previous?.height_cm ?? np?.height_cm),
         weight_kg: fmt(base.weight_kg ?? w),
         note: base.note || "",
+        bp_sys: fmt(base.bp_sys), bp_dia: fmt(base.bp_dia), resting_hr: fmt(base.resting_hr),
         ...Object.fromEntries(ALL_COLUMNS.map((c) => [c, fmt(base[c])])),
       });
       setLoading(false);
@@ -73,6 +74,12 @@ export function MeasurementWizard({ userId, onClose, t = plain, coachMode = fals
       if (!h || h < 100 || h > 250) return t("Escriba la estatura en centímetros (por ejemplo 165).");
       if (w != null && (w < 25 || w > 400)) return t("Revise el peso: debe estar en kilogramos.");
       if (a != null && (a < 10 || a > 100)) return t("Revise la edad.");
+    }
+    if (current === "health") {
+      const sys = n(draft.bp_sys), dia = n(draft.bp_dia), hr = n(draft.resting_hr);
+      if ((sys == null) !== (dia == null)) return t("Escriba los dos números de la presión (por ejemplo 120 y 80).");
+      if (sys != null && (sys < 70 || sys > 250 || dia < 40 || dia > 150 || dia >= sys)) return t("Revise la presión: el primer número es el alto (por ejemplo 120) y el segundo el bajo (80).");
+      if (hr != null && (hr < 30 || hr > 200)) return t("Revise el pulso: debe estar entre 30 y 200.");
     }
     if (field) {
       const cols = field.side ? [col(field.key, "r"), col(field.key, "l")] : [col(field.key)];
@@ -120,6 +127,9 @@ export function MeasurementWizard({ userId, onClose, t = plain, coachMode = fals
       note: draft.note.trim().slice(0, 500) || null,
       ...Object.fromEntries(ALL_COLUMNS.map((c) => [c, n(draft[c])])),
     };
+    // Presión y pulso solo si se escribieron (así se puede guardar aunque falte el SQL nuevo)
+    const health = { bp_sys: n(draft.bp_sys), bp_dia: n(draft.bp_dia), resting_hr: n(draft.resting_hr) };
+    if (Object.values(health).some((v) => v != null)) Object.assign(row, health);
     const { error: err } = await supabase.from("body_measurements").upsert(row, { onConflict: "user_id,measured_on" });
     if (err) {
       setSaving(false);
@@ -262,6 +272,26 @@ export function MeasurementWizard({ userId, onClose, t = plain, coachMode = fals
                 </label>
               )}
             </div>
+          </div>
+        </>
+      )}
+
+      {current === "health" && (
+        <>
+          <p className="text-accent text-xs font-medium mb-1">{t("Opcional")}</p>
+          <h1 className="text-ink text-2xl font-semibold tracking-tight mb-3">{t("Presión y pulso en reposo")}</h1>
+          <p className="text-soft text-sm leading-relaxed mb-4">{t("Si tiene tensiómetro o reloj, mídalos sentado y tranquilo, antes de entrenar. Si no, siga sin llenarlos.")}</p>
+          <div className={`${card} mb-5`}>
+            <p className="text-muted text-xs mb-1.5">{t("Presión arterial (mmHg)")}</p>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 mb-4">
+              <input type="text" inputMode="numeric" value={draft.bp_sys || ""} onChange={(e) => set("bp_sys", e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="120" className={`${inputCls} text-base! py-2.5!`} />
+              <span className="text-muted text-lg">/</span>
+              <input type="text" inputMode="numeric" value={draft.bp_dia || ""} onChange={(e) => set("bp_dia", e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="80" className={`${inputCls} text-base! py-2.5!`} />
+            </div>
+            <label className="block">
+              <span className="text-muted text-xs">{t("Pulso en reposo (latidos por minuto)")}</span>
+              <input type="text" inputMode="numeric" value={draft.resting_hr || ""} onChange={(e) => set("resting_hr", e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="65" className={`${inputCls} mt-1 text-base! py-2.5!`} />
+            </label>
           </div>
         </>
       )}

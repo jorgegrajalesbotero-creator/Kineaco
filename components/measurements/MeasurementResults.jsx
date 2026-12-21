@@ -2,6 +2,7 @@
 
 import { plain, TONE_CHIP, computeResults } from "@/lib/measurements";
 import { KG_PER_LB, useWeightUnit } from "@/lib/weightUnits";
+import { bpInfo, hrInfo } from "@/lib/measureExtras";
 
 const fmt = (v, d = 1) => (v == null ? "—" : Number(v).toFixed(d).replace(/\.0+$/, ""));
 
@@ -157,9 +158,17 @@ export function MeasurementResults({ m, previous, t = plain }) {
       )}
 
       {/* Indicadores de salud */}
-      {(r.bmi || r.whtr || r.whr || r.waist) && (
+      {(r.bmi || r.whtr || r.whr || r.waist || m.bp_sys || m.resting_hr) && (
         <div className={card}>
           <p className="text-muted text-[11px] font-medium uppercase tracking-[0.14em] mb-1">{t("Indicadores de salud")}</p>
+          {bpInfo(m.bp_sys, m.bp_dia) && (
+            <Row t={t} title={t("Presión arterial")} value={`${m.bp_sys}/${m.bp_dia}`} info={bpInfo(m.bp_sys, m.bp_dia)} delta={null}
+              hint={t("American Heart Association: normal por debajo de 120/80. Una sola medición no es un diagnóstico.")} />
+          )}
+          {hrInfo(m.resting_hr) && (
+            <Row t={t} title={t("Pulso en reposo")} value={`${m.resting_hr} lpm`} info={hrInfo(m.resting_hr)} delta={diff(m.resting_hr, previous?.resting_hr)}
+              hint={t("Normal entre 60 y 100. Baja con el entrenamiento constante.")} />
+          )}
           {r.whtr && (
             <Row t={t} title={t("Cintura / estatura")} value={fmt(r.whtr.value, 2)} info={r.whtr} d={2} delta={diff(r.whtr.value, p.whtr?.value)}
               hint={t("Lo ideal es que la cintura mida menos de la mitad de la estatura (menos de 0,5).")} />

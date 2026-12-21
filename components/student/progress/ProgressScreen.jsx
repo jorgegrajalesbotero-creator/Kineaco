@@ -82,7 +82,7 @@ export function ProgressScreen({ streak, bestStreak, totalCompleted, weekStats, 
       <ExerciseProgressSection userId={userId} />
 
       {healthConsent ? (
-        <MeasurementsSection userId={userId} onOpen={onOpenMeasure} />
+        <MeasurementsSection userId={userId} onOpen={onOpenMeasure} studentName={fullName} />
       ) : (
         <div className="mb-7">
           <p className="text-muted text-[11px] font-medium uppercase tracking-[0.14em] mb-3">{tr("Medidas y fotos de progreso")}</p>

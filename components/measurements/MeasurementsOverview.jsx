@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { plain, computeResults } from "@/lib/measurements";
 import { BodyFigure } from "@/components/ui/BodyFigure";
 import { MeasurementResults } from "./MeasurementResults";
+import { MeasureGoals, MeasureReportButton, PhotoCompare, loadGoals } from "./MeasureExtras";
 import { Select } from "@/components/ui/Select";
 import { useWeightUnit, weightLabel } from "@/lib/weightUnits";
 
@@ -27,11 +28,14 @@ export const formatMeasureDate = (d, locale = "es-CO") =>
 
 
 // Figura + resultados + historial de las medidas de un alumno (lo usan el alumno y el coach)
-export function MeasurementsOverview({ rows, userId, t = plain, locale = "es-CO", fallbackSex = "mujer", wide = false }) {
+export function MeasurementsOverview({ rows, userId, t = plain, locale = "es-CO", fallbackSex = "mujer", wide = false, studentName = "" }) {
   const [unit] = useWeightUnit();
   const [sel, setSel] = useState(0);
   const [cmp, setCmp] = useState(1);
   const [showHistory, setShowHistory] = useState(false);
+  const [goals, setGoals] = useState(undefined); // undefined = cargando · null = falta el SQL
+  const reloadGoals = () => loadGoals(userId).then(setGoals);
+  useEffect(() => { if (userId) reloadGoals(); }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setSel(0);
@@ -113,12 +117,21 @@ export function MeasurementsOverview({ rows, userId, t = plain, locale = "es-CO"
   const results = (
     <MeasurementResults m={{ ...m, sex }} previous={prev ? { ...prev, sex } : null} t={t} />
   );
+  // Metas, fotos de las dos fechas e informe en PDF
+  const extras = (
+    <>
+      {goals !== undefined && <MeasureGoals userId={userId} rows={rows} sex={sex} goals={goals} onChange={reloadGoals} t={t} />}
+      {prev && <PhotoCompare userId={userId} m={m} prev={prev} t={t} locale={locale} />}
+      <MeasureReportButton studentName={studentName} m={m} prev={prev} goals={goals} firstRow={rows[rows.length - 1]} sex={sex} t={t} />
+    </>
+  );
 
   if (wide) {
     return (
       <div className="grid lg:grid-cols-2 gap-3 items-start">
         <div className="space-y-3">
           {figure}
+          {extras}
           {history}
         </div>
         <div>{results}</div>
@@ -128,6 +141,7 @@ export function MeasurementsOverview({ rows, userId, t = plain, locale = "es-CO"
   return (
     <div className="space-y-3">
       {figure}
+      {extras}
       {results}
       {history}
     </div>
