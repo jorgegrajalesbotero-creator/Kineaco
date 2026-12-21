@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Camera, Repeat, Star, X } from "lucide-react";
+import { Camera, Check, ClipboardList, Repeat, Search, Star, X } from "lucide-react";
 import { localDateString } from "@/lib/dates";
 import { appLocale, tr } from "@/lib/i18n";
 import { shrinkImage } from "@/lib/images";
@@ -10,6 +10,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { cleanDecimal } from "@/lib/numbers";
 import { habitList, habitStreak, macroTargets, mealCopy, sameMeal, shiftDate, sumMacros, waterTarget, weekSeries } from "@/lib/nutrition";
 import { HabitsCard, MacroSummary, MealThumb, WaterCard, WeekChart } from "@/components/student/nutrition/NutritionWidgets";
+import { FoodPicker } from "@/components/student/nutrition/FoodPicker";
+import { optionAsMeal, optionText, optionTotals } from "@/lib/foods";
 
 export const MEAL_TYPES = [
   { key: "desayuno", get label() { return tr("Desayuno"); } },
@@ -69,6 +71,8 @@ export function MealLogSection({ userId }) {
   const [dropPhoto, setDropPhoto] = useState(false);
   const [savingMeal, setSavingMeal] = useState(false);
   const [favOpen, setFavOpen] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [plan, setPlan] = useState(null);
 
   // Datos que no cambian con el día: metas, ajustes del coach, favoritos y hábitos.
   useEffect(() => {
@@ -78,6 +82,8 @@ export function MealLogSection({ userId }) {
     supabase.from("nutrition_coach_settings").select("calories, protein_g, carbs_g, fat_g, water_ml, habits").eq("user_id", userId).maybeSingle()
       .then(({ data, error }) => setCoach(error ? null : data || null));
     loadFavorites();
+    supabase.from("meal_plans").select("plan, note").eq("user_id", userId).maybeSingle()
+      .then(({ data, error }) => setPlan(error || !data ? null : data));
     supabase.from("habit_logs").select("log_date, habit").eq("user_id", userId).gte("log_date", shiftDate(localDateString(), -60))
       .then(({ data, error }) => setHabitLogs(error ? null : data || []));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -124,6 +130,7 @@ export function MealLogSection({ userId }) {
     setPhotoFile(null);
     setPhotoPreview(null);
     setDropPhoto(false);
+    setPickerOpen(false);
   };
 
   const openNew = (type) => {
@@ -171,6 +178,17 @@ export function MealLogSection({ userId }) {
   };
 
   const n = (v) => (v === "" ? null : Number(v));
+
+  // Suma un alimento del buscador a la comida que se está escribiendo.
+  const addFood = (food, grams, m) => {
+    const plus = (cur, v) => (v == null ? cur : String(Math.round(((Number(cur) || 0) + v) * 10) / 10));
+    setDraft((d) => {
+      const piece = `${food.name} (${grams} g)`;
+      const desc = d.desc.trim() ? `${d.desc.trim()}, ${piece}` : piece;
+      return { desc: desc.slice(0, 200), kcal: plus(d.kcal, m.calories), prot: plus(d.prot, m.protein_g), carbs: plus(d.carbs, m.carbs_g), fat: plus(d.fat, m.fat_g) };
+    });
+    setPickerOpen(false);
+  };
 
   const saveMeal = async () => {
     if (!draft.desc.trim()) return;
@@ -304,8 +322,16 @@ export function MealLogSection({ userId }) {
         placeholder={tr("¿Qué comió? Ej: 2 huevos, arepa y café")}
         maxLength={200}
         className="block w-full bg-card text-ink text-sm rounded-lg px-3 py-2 outline-none"
-        autoFocus
+        autoFocus={!pickerOpen}
       />
+      {pickerOpen ? (
+        <FoodPicker onPick={addFood} onClose={() => setPickerOpen(false)} />
+      ) : (
+        <button onClick={() => setPickerOpen(true)} className="flex items-center gap-1.5 text-accent text-xs font-medium px-1">
+          <Search size={13} />
+          {tr("Buscar alimento o escanear código")}
+        </button>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {numField("kcal", tr("kcal (opcional)"))}
         {numField("prot", tr("Proteína g (opcional)"))}
@@ -367,6 +393,13 @@ export function MealLogSection({ userId }) {
       <MacroSummary totals={totals} targets={targets} showCarbsFat={full} />
       <WeekChart series={weekSeries(weekMeals, today)} target={targets.calories} selectedDate={selectedDate} onPick={(d) => dayOptions.some((o) => o.value === d) && changeDay(d)} />
 
+      {plan?.note && (
+        <div className="bg-card rounded-2xl px-4 py-3 mb-3">
+          <p className="text-muted text-[10px] uppercase tracking-wider mb-1">{tr("Nota de su coach")}</p>
+          <p className="text-ink text-sm whitespace-pre-line">{plan.note}</p>
+        </div>
+      )}
+
       <div className="bg-card rounded-2xl p-4 space-y-4 mb-3">
         {loading ? (
           <Skeleton />
@@ -375,6 +408,7 @@ export function MealLogSection({ userId }) {
             const items = meals.filter((m) => m.meal_type === t.key);
             const prevItems = prevMeals.filter((m) => m.meal_type === t.key);
             const formHere = formType === t.key && !editingId;
+            const planOpts = plan?.plan?.[t.key] || [];
             return (
               <div key={t.key}>
                 <div className="flex items-center justify-between mb-1.5">
@@ -407,8 +441,18 @@ export function MealLogSection({ userId }) {
                   )
                 )}
                 {formHere && renderForm()}
-                {!formHere && (prevItems.length > 0 || favorites?.length > 0) && (
+                {!formHere && (prevItems.length > 0 || favorites?.length > 0 || planOpts.length > 0) && (
                   <div className="flex gap-2 mt-2 flex-wrap">
+                    {planOpts.length > 0 && (
+                      <button
+                        onClick={() => setFavOpen(favOpen === "plan-" + t.key ? null : "plan-" + t.key)}
+                        aria-expanded={favOpen === "plan-" + t.key}
+                        className={`flex items-center gap-1 text-[11px] border rounded-full px-2.5 py-1 ${favOpen === "plan-" + t.key ? "border-accent text-accent" : "border-field text-soft"}`}
+                      >
+                        <ClipboardList size={12} />
+                        {tr("Plan de su coach")}
+                      </button>
+                    )}
                     {prevItems.length > 0 && (
                       <button onClick={() => addCopies(t.key, prevItems)} className="flex items-center gap-1 text-[11px] text-soft border border-field rounded-full px-2.5 py-1">
                         <Repeat size={12} />
@@ -425,6 +469,30 @@ export function MealLogSection({ userId }) {
                         {tr("Mis favoritos")}
                       </button>
                     )}
+                  </div>
+                )}
+                {favOpen === "plan-" + t.key && planOpts.length > 0 && (
+                  <div className="bg-field rounded-xl p-2 mt-2 space-y-1.5">
+                    {planOpts.map((o, i) => {
+                      const eaten = items.some((m) => m.description === optionText(o));
+                      const tt = optionTotals(o);
+                      return (
+                        <div key={i} className="bg-card rounded-lg px-3 py-2">
+                          <p className="text-muted text-[10px] uppercase tracking-wider">{tr("Opción {p0}", { p0: i + 1 })}{o.title ? ` · ${o.title}` : ""}</p>
+                          {o.items.map((it, j) => (
+                            <p key={j} className="text-ink text-sm">{it.name}{it.grams ? <span className="text-muted text-xs"> · {it.grams} g</span> : null}</p>
+                          ))}
+                          <div className="flex items-center justify-between mt-1">
+                            <p className="text-muted text-[11px]">{tt.kcal ? `${fmt(tt.kcal)} kcal · P ${fmt(tt.p)}` : ""}</p>
+                            {eaten ? (
+                              <span className="flex items-center gap-1 text-accent text-xs"><Check size={13} />{tr("Registrada")}</span>
+                            ) : (
+                              <button onClick={() => addCopies(t.key, [optionAsMeal(o)])} className="text-accent text-xs font-medium">{tr("Lo comí")}</button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
                 {favOpen === t.key && favorites?.length > 0 && (
