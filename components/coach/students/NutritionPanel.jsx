@@ -19,6 +19,7 @@ export function NutritionPanel({ student, onClose }) {
   const [nutritionData, setNutritionData] = useState(null);
   const [settings, setSettings] = useState(undefined);
   const [mealPlan, setMealPlan] = useState(undefined);
+  const [needsNutritionist, setNeedsNutritionist] = useState(false);
   const [mealLogs, setMealLogs] = useState([]);
   const [water, setWater] = useState({});
   const [habitLogs, setHabitLogs] = useState([]);
@@ -34,7 +35,7 @@ export function NutritionPanel({ student, onClose }) {
       const meals = (cols) =>
         supabase.from("meal_logs").select(cols).eq("user_id", student.id).gte("log_date", from)
           .order("log_date", { ascending: false }).order("created_at", { ascending: true });
-      const [{ data }, cfg, full, w, h, mp] = await Promise.all([
+      const [{ data }, cfg, full, w, h, mp, fi] = await Promise.all([
         supabase
           .from("nutrition_profiles")
           .select("weight_kg, height_cm, age, gender, activity_level, goal, target_calories, protein_g, updated_at")
@@ -45,6 +46,7 @@ export function NutritionPanel({ student, onClose }) {
         supabase.from("water_logs").select("log_date, ml").eq("user_id", student.id).gte("log_date", from),
         supabase.from("habit_logs").select("log_date, habit").eq("user_id", student.id).gte("log_date", from),
         supabase.from("meal_plans").select("plan, note").eq("user_id", student.id).maybeSingle(),
+        supabase.from("intake_forms").select("needs_nutritionist").eq("user_id", student.id).maybeSingle(),
       ]);
       const mealRes = full.error ? await meals(MEAL_COLS) : full;
       setNutritionData(data || null);
@@ -52,6 +54,7 @@ export function NutritionPanel({ student, onClose }) {
       setMealLogs(mealRes.data || []);
       setWater(Object.fromEntries((w.data || []).map((r) => [r.log_date, r.ml])));
       setHabitLogs(h.data || []);
+      setNeedsNutritionist(!fi.error && !!fi.data?.needs_nutritionist);
       setMealPlan(mp.error ? false : mp.data || null); // false = aún no se corrió el SQL
       setLoadingNutrition(false);
       const paths = (mealRes.data || []).map((m) => m.photo_path).filter(Boolean);
@@ -72,6 +75,12 @@ export function NutritionPanel({ student, onClose }) {
 
   return (
     <PanelLayout title="Nutrición" subtitle={student.name} onClose={onClose}>
+      {needsNutritionist && (
+        <div className="bg-warning/10 border border-warning/40 rounded-xl px-4 py-3 mb-4">
+          <p className="text-warning text-sm font-medium">⚠ Marcó una condición que requiere nutricionista</p>
+          <p className="text-warning/80 text-xs">Revisá su plan de comidas con más cuidado y remitilo a tu nutricionista.</p>
+        </div>
+      )}
       {loadingNutrition ? (
         <Skeleton />
       ) : !nutritionData ? (

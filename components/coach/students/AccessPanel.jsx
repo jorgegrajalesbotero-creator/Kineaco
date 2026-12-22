@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
-import { INTAKE_EXPERIENCE, INTAKE_GOALS, intakeHasAlert, intakeLabel } from "@/lib/intake";
+import { INTAKE_DIETS, INTAKE_EXPERIENCE, INTAKE_GOALS, intakeHasAlert, intakeLabel, intakeNeedsNutritionist } from "@/lib/intake";
 import { GUARDIAN_RELATIONSHIPS, LEGAL_VERSION, ageFrom } from "@/lib/legal";
 import { PanelLayout } from "./PanelLayout";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -144,6 +144,12 @@ export function AccessPanel({ student, onClose, onChanged }) {
           </div>
         ) : (
           <div className="space-y-3">
+            {intakeNeedsNutritionist(fi) && (
+              <div className="bg-warning/10 border border-warning/40 rounded-xl px-4 py-3">
+                <p className="text-warning text-sm font-medium">⚠ Marcó una condición que requiere nutricionista</p>
+                <p className="text-warning/80 text-xs">Revisá con más cuidado su plan de comidas y remitilo a tu nutricionista.</p>
+              </div>
+            )}
             {intakeHasAlert(fi) && (
               <div className="bg-danger/10 border border-danger/40 rounded-xl px-4 py-3">
                 <p className="text-danger text-sm font-medium">
@@ -166,6 +172,13 @@ export function AccessPanel({ student, onClose, onChanged }) {
               {infoRow("Condiciones médicas", fi.medical_conditions)}
               {infoRow("Medicamentos", fi.medications)}
               {infoRow("Restricción médica", fi.medical_restriction ? fi.medical_restriction_detail || "Sí" : "No", fi.medical_restriction)}
+            </div>
+            <div className="bg-card rounded-xl p-4 grid grid-cols-2 gap-3">
+              {infoRow("Tipo de alimentación", fi.diet_type ? intakeLabel(INTAKE_DIETS, fi.diet_type) : null)}
+              {infoRow("Comidas al día", fi.meals_per_day ? String(fi.meals_per_day) : null)}
+              <div className="col-span-2">{infoRow("No come o no le gusta", fi.food_dislikes)}</div>
+              <div className="col-span-2">{infoRow("Alergias o intolerancias", fi.food_allergies, !!fi.food_allergies)}</div>
+              <div className="col-span-2">{infoRow("Condición que requiere nutricionista", fi.needs_nutritionist == null ? null : fi.needs_nutritionist ? "Sí" : "No", fi.needs_nutritionist)}</div>
             </div>
             <div className="bg-card rounded-xl p-4 grid grid-cols-2 gap-3">
               {infoRow("Contacto de emergencia", fi.emergency_name)}

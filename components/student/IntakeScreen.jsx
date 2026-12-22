@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
 import { appLocale, tr } from "@/lib/i18n";
-import { INTAKE_EXPERIENCE, INTAKE_GOALS } from "@/lib/intake";
+import { INTAKE_DIETS, INTAKE_EXPERIENCE, INTAKE_GOALS } from "@/lib/intake";
 import { supabase } from "@/lib/supabaseClient";
 import { Skeleton } from "@/components/ui/Skeleton";
 
@@ -23,6 +23,11 @@ export function IntakeScreen({ userId, title, subtitle, onSaved, onCancel, onSig
     medical_restriction_detail: "",
     emergency_name: "",
     emergency_phone: "",
+    diet_type: "",
+    meals_per_day: "",
+    food_dislikes: "",
+    food_allergies: "",
+    needs_nutritionist: null,
     declared_true: false,
   };
   const [form, setForm] = useState(empty);
@@ -64,6 +69,7 @@ export function IntakeScreen({ userId, title, subtitle, onSaved, onCancel, onSig
     if (form.current_injury && !form.current_injury_detail.trim()) missing.push(tr("cuál es su lesión actual"));
     if (form.medical_restriction === null) missing.push(tr("restricción médica"));
     if (form.medical_restriction && !form.medical_restriction_detail.trim()) missing.push(tr("detalle de la restricción"));
+    if (form.needs_nutritionist === null) missing.push(tr("condición que requiere nutricionista"));
   }
   if (!form.declared_true) missing.push(tr("declaración"));
 
@@ -90,7 +96,18 @@ export function IntakeScreen({ userId, title, subtitle, onSaved, onCancel, onSig
       declared_true: true,
       updated_at: new Date().toISOString(),
     };
-    const { error } = await supabase.from("intake_forms").upsert(payload, { onConflict: "user_id" });
+    const food = {
+      diet_type: form.diet_type || null,
+      meals_per_day: form.meals_per_day ? Number(form.meals_per_day) : null,
+      food_dislikes: clean(form.food_dislikes)?.slice(0, 300) ?? null,
+      food_allergies: healthConsent ? clean(form.food_allergies)?.slice(0, 300) ?? null : null,
+      needs_nutritionist: healthConsent ? form.needs_nutritionist : null,
+    };
+    let { error } = await supabase.from("intake_forms").upsert({ ...payload, ...food }, { onConflict: "user_id" });
+    // Si aún no se corrió el SQL de alimentación, se guarda la ficha sin esas columnas.
+    if (error && /column|schema cache/i.test(error.message || "")) {
+      ({ error } = await supabase.from("intake_forms").upsert(payload, { onConflict: "user_id" }));
+    }
     setSavingForm(false);
     if (error) {
       alert(tr("No se pudo guardar su ficha: "));
@@ -165,6 +182,30 @@ export function IntakeScreen({ userId, title, subtitle, onSaved, onCancel, onSig
             </div>
           </div>
 
+          <div className="bg-card rounded-2xl p-4 mb-4 space-y-4">
+            <p className="text-muted text-xs uppercase tracking-wider">{tr("Alimentación")}</p>
+            <div>
+              {label(tr("Tipo de alimentación"))}
+              <div className="flex flex-wrap gap-2">
+                {INTAKE_DIETS.map((d) => (
+                  <button key={d.key} type="button" onClick={() => set("diet_type", form.diet_type === d.key ? "" : d.key)} className={chip(form.diet_type === d.key)}>{tr(d.label)}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              {label(tr("Comidas al día"))}
+              <div className="flex gap-1.5">
+                {[3, 4, 5, 6].map((n) => (
+                  <button key={n} type="button" onClick={() => set("meals_per_day", form.meals_per_day === String(n) ? "" : String(n))} className={`flex-1 ${chip(form.meals_per_day === String(n))}`}>{n}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              {label(tr("Alimentos que no come o no le gustan (opcional)"))}
+              <textarea value={form.food_dislikes} onChange={(e) => set("food_dislikes", e.target.value)} rows={2} maxLength={300} placeholder={tr("Ej: hígado, pescado, brócoli")} className={inputCls} />
+            </div>
+          </div>
+
           {!healthConsent && (
             <div className="bg-card rounded-2xl p-4 mb-4">
               <p className="text-soft text-sm">{tr("Las preguntas sobre lesiones y salud están ocultas porque no autorizó el tratamiento de sus datos de salud. Si quiere que su coach las tenga en cuenta, actívelo en Perfil → Privacidad.")}</p>
@@ -204,6 +245,17 @@ export function IntakeScreen({ userId, title, subtitle, onSaved, onCancel, onSig
               {yesNo("medical_restriction")}
               {form.medical_restriction && (
                 <textarea value={form.medical_restriction_detail} onChange={(e) => set("medical_restriction_detail", e.target.value)} rows={2} placeholder={tr("¿Qué le indicó?")} className={`${inputCls} mt-2`} />
+              )}
+            </div>
+            <div>
+              {label(tr("Alergias o intolerancias a alimentos (opcional)"))}
+              <input value={form.food_allergies} onChange={(e) => set("food_allergies", e.target.value)} maxLength={300} placeholder={tr("Ej: maní, lactosa")} className={inputCls} />
+            </div>
+            <div>
+              {label(tr("¿Tiene diabetes, enfermedad renal, embarazo o lactancia, un trastorno de la alimentación u otra condición que requiera nutricionista?"), true)}
+              {yesNo("needs_nutritionist")}
+              {form.needs_nutritionist && (
+                <p className="text-soft text-xs mt-2">{tr("Gracias por contarnos. Su coach lo tendrá en cuenta y podrá remitirlo a un nutricionista profesional.")}</p>
               )}
             </div>
           </div>
