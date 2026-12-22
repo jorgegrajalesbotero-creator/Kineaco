@@ -82,8 +82,11 @@ export function MealLogSection({ userId }) {
     supabase.from("nutrition_coach_settings").select("calories, protein_g, carbs_g, fat_g, water_ml, habits").eq("user_id", userId).maybeSingle()
       .then(({ data, error }) => setCoach(error ? null : data || null));
     loadFavorites();
-    supabase.from("meal_plans").select("plan, note").eq("user_id", userId).maybeSingle()
-      .then(({ data, error }) => setPlan(error || !data ? null : data));
+    supabase.from("meal_plans").select("plan, note, ai_assisted").eq("user_id", userId).maybeSingle()
+      .then(async (res) => {
+        const r = res.error ? await supabase.from("meal_plans").select("plan, note").eq("user_id", userId).maybeSingle() : res;
+        setPlan(r.error || !r.data ? null : r.data);
+      });
     supabase.from("habit_logs").select("log_date, habit").eq("user_id", userId).gte("log_date", shiftDate(localDateString(), -60))
       .then(({ data, error }) => setHabitLogs(error ? null : data || []));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -393,10 +396,15 @@ export function MealLogSection({ userId }) {
       <MacroSummary totals={totals} targets={targets} showCarbsFat={full} />
       <WeekChart series={weekSeries(weekMeals, today)} target={targets.calories} selectedDate={selectedDate} onPick={(d) => dayOptions.some((o) => o.value === d) && changeDay(d)} />
 
-      {plan?.note && (
+      {(plan?.note || plan?.ai_assisted) && (
         <div className="bg-card rounded-2xl px-4 py-3 mb-3">
-          <p className="text-muted text-[10px] uppercase tracking-wider mb-1">{tr("Nota de su coach")}</p>
-          <p className="text-ink text-sm whitespace-pre-line">{plan.note}</p>
+          {plan.note && <p className="text-muted text-[10px] uppercase tracking-wider mb-1">{tr("Nota de su coach")}</p>}
+          {plan.note && <p className="text-ink text-sm whitespace-pre-line">{plan.note}</p>}
+          {plan.ai_assisted && (
+            <p className={`text-muted text-[11px] ${plan.note ? "mt-2" : ""}`}>
+              {tr("Su plan de comidas es una guía general de alimentación hecha con ayuda de IA y revisada por su coach. No es un nutricionista ni reemplaza una consulta.")}
+            </p>
+          )}
         </div>
       )}
 

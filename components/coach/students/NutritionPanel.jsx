@@ -45,7 +45,7 @@ export function NutritionPanel({ student, onClose }) {
         meals(MEAL_COLS + ", carbs_g, fat_g, photo_path"),
         supabase.from("water_logs").select("log_date, ml").eq("user_id", student.id).gte("log_date", from),
         supabase.from("habit_logs").select("log_date, habit").eq("user_id", student.id).gte("log_date", from),
-        supabase.from("meal_plans").select("plan, note").eq("user_id", student.id).maybeSingle(),
+        supabase.from("meal_plans").select("plan, note, ai_assisted, requires_review, nutritionist_reviewed").eq("user_id", student.id).maybeSingle(),
         supabase.from("intake_forms").select("needs_nutritionist").eq("user_id", student.id).maybeSingle(),
       ]);
       const mealRes = full.error ? await meals(MEAL_COLS) : full;
@@ -55,7 +55,8 @@ export function NutritionPanel({ student, onClose }) {
       setWater(Object.fromEntries((w.data || []).map((r) => [r.log_date, r.ml])));
       setHabitLogs(h.data || []);
       setNeedsNutritionist(!fi.error && !!fi.data?.needs_nutritionist);
-      setMealPlan(mp.error ? false : mp.data || null); // false = aún no se corrió el SQL
+      const mpRes = mp.error ? await supabase.from("meal_plans").select("plan, note").eq("user_id", student.id).maybeSingle() : mp;
+      setMealPlan(mpRes.error ? false : mpRes.data || null); // false = aún no se corrió el SQL
       setLoadingNutrition(false);
       const paths = (mealRes.data || []).map((m) => m.photo_path).filter(Boolean);
       if (paths.length) {
