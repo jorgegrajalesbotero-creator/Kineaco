@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, FileDown, Plus, Search, Trash2, X } from "lucide-react";
+import { Copy, FileDown, Plus, Search, Settings2, Sparkles, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { cleanDecimal } from "@/lib/numbers";
 import { MAX_ITEMS, MAX_OPTIONS, PLAN_MEALS, foodAsItem, optionTotals, planDayTotals, sanitizePlan } from "@/lib/foods";
 import { buildMealPlanPdf, mealPlanPdfName } from "@/lib/mealPlanPdf";
 import { shareOrDownload } from "@/lib/receipt";
 import { FoodPicker } from "@/components/student/nutrition/FoodPicker";
+import { CoachAiRules } from "./CoachAiRules";
 
 const LABELS = { desayuno: "Desayuno", almuerzo: "Almuerzo", cena: "Cena", snack: "Snacks" };
 const fmt = (v) => Number(v || 0).toLocaleString("es-CO", { maximumFractionDigits: 1 });
@@ -23,6 +24,44 @@ export function MealPlanEditor({ student, initial, targetKcal }) {
   const [others, setOthers] = useState(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
+  const [aiAssisted, setAiAssisted] = useState(!!initial?.ai_assisted);
+  const [requiresReview, setRequiresReview] = useState(!!initial?.requires_review);
+  const [reviewed, setReviewed] = useState(!!initial?.nutritionist_reviewed);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiWarnings, setAiWarnings] = useState([]);
+  const [rulesOpen, setRulesOpen] = useState(false);
+
+  const generate = async () => {
+    const hasContent = Object.keys(sanitizePlan(plan)).length > 0;
+    if (hasContent && !window.confirm("El borrador reemplaza lo que hay ahora en el plan (sin guardar todavía). ¿Seguimos?")) return;
+    setAiBusy(true);
+    setMsg("");
+    setAiWarnings([]);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch("/api/ai/meal-plan", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session?.access_token || ""}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: student.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMsg(data.error || "No se pudo armar el borrador.");
+        return;
+      }
+      setPlan(data.plan || {});
+      if (data.note) setNote(data.note);
+      setAiAssisted(true);
+      setRequiresReview(!!data.requiresReview);
+      setReviewed(false);
+      setAiWarnings(data.warnings || []);
+      setMsg("Borrador listo ✓ Revisalo, cambiá lo que quieras y dale Guardar plan.");
+    } catch {
+      setMsg("Sin conexión. Intentá de nuevo.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const update = (meal, fn) => {
     setMsg("");
@@ -56,10 +95,13 @@ export function MealPlanEditor({ student, initial, targetKcal }) {
   const save = async () => {
     const clean = sanitizePlan(plan);
     setSaving(true);
-    const { error } = await supabase.from("meal_plans").upsert(
-      { user_id: student.id, plan: clean, note: note.trim().slice(0, 500) || null, updated_at: new Date().toISOString() },
-      { onConflict: "user_id" }
-    );
+    const base = { user_id: student.id, plan: clean, note: note.trim().slice(0, 500) || null, updated_at: new Date().toISOString() };
+    const extra = { ai_assisted: aiAssisted, requires_review: requiresReview, nutritionist_reviewed: requiresReview ? reviewed : false };
+    let { error } = await supabase.from("meal_plans").upsert({ ...base, ...extra }, { onConflict: "user_id" });
+    // Sin el SQL del borrador con IA, se guarda como antes (salvo si falta la revisión del nutricionista)
+    if (error && /column|schema cache/i.test(error.message || "") && !(requiresReview && !reviewed)) {
+      ({ error } = await supabase.from("meal_plans").upsert(base, { onConflict: "user_id" }));
+    }
     setSaving(false);
     if (error) {
       setMsg("No se pudo guardar. ¿Ya corriste el SQL de nutrición parte 2?");
@@ -67,7 +109,7 @@ export function MealPlanEditor({ student, initial, targetKcal }) {
     }
     setPlan(clean);
     setExists(true);
-    setMsg("Plan guardado ✓ El alumno ya lo ve.");
+    setMsg(requiresReview && !reviewed ? "Plan guardado ✓ El alumno NO lo verá hasta que marques «Lo revisó mi nutricionista»." : "Plan guardado ✓ El alumno ya lo ve.");
   };
 
   const removePlan = async () => {
@@ -114,7 +156,13 @@ export function MealPlanEditor({ student, initial, targetKcal }) {
     <div className="bg-card rounded-xl p-5 mt-4">
       <div className="flex flex-wrap items-start justify-between gap-2 mb-1">
         <p className="text-ink text-sm font-medium">Plan de comidas</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={generate} disabled={aiBusy} className="flex items-center gap-1 text-xs text-accent border border-accent/50 rounded-full px-3 py-1 disabled:opacity-60">
+            <Sparkles size={12} /> {aiBusy ? "Armando borrador..." : "Borrador con IA"}
+          </button>
+          <button onClick={() => setRulesOpen((o) => !o)} aria-label="Mis reglas para la IA" className="flex items-center gap-1 text-xs text-soft border border-field rounded-full px-2 py-1">
+            <Settings2 size={12} />
+          </button>
           <button onClick={others ? () => setOthers(null) : loadOthers} className="flex items-center gap-1 text-xs text-soft border border-field rounded-full px-3 py-1">
             <Copy size={12} /> Copiar de otro alumno
           </button>
@@ -124,6 +172,27 @@ export function MealPlanEditor({ student, initial, targetKcal }) {
         </div>
       </div>
       <p className="text-muted text-xs mb-3">El mismo plan todos los días, con hasta 3 opciones por comida. El alumno toca «Lo comí» y queda registrado.</p>
+
+      {rulesOpen && <CoachAiRules onClose={() => setRulesOpen(false)} />}
+
+      {aiWarnings.length > 0 && (
+        <div className="bg-warning/10 border border-warning/40 rounded-lg px-3 py-2 mb-3 space-y-0.5">
+          {aiWarnings.map((w) => <p key={w} className="text-warning text-xs">⚠ {w}</p>)}
+        </div>
+      )}
+
+      {requiresReview && (
+        <div className="bg-warning/10 border border-warning/40 rounded-lg px-3 py-2 mb-3">
+          <p className="text-warning text-xs font-medium">Este alumno marcó una condición que requiere nutricionista.</p>
+          <p className="text-warning/80 text-xs mb-2">El plan queda oculto para el alumno hasta que lo revise tu nutricionista.</p>
+          <label className="flex items-center gap-2 text-ink text-xs">
+            <input type="checkbox" checked={reviewed} onChange={(e) => { setReviewed(e.target.checked); setMsg(""); }} />
+            Lo revisó mi nutricionista
+          </label>
+        </div>
+      )}
+
+      {aiAssisted && <p className="text-muted text-[11px] mb-3">Hecho con ayuda de IA. El alumno verá el aviso de que es una guía general revisada por vos y que no reemplaza a un nutricionista.</p>}
 
       {others && (
         <div className="bg-field rounded-lg p-3 mb-3">
