@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronRight, ShieldCheck, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { tr } from "@/lib/i18n";
-import { removeAllAvatars } from "@/lib/avatars";
+import { deleteMyAccount } from "@/lib/deleteAccount";
 
 // Perfil → Privacidad: documentos, autorización de datos de salud y eliminar la cuenta
 export function PrivacySection({ userId, healthConsent, onHealthChange }) {
@@ -41,13 +41,7 @@ export function PrivacySection({ userId, healthConsent, onHealthChange }) {
     if (confirmText.trim().toUpperCase() !== word) return setError(tr("Escriba {p0} para confirmar.", { p0: word }));
     setBusy(true);
     setError("");
-    // 1) Archivos: fotos de progreso y foto de perfil
-    const { data: photos } = await supabase.from("progress_photos").select("storage_path").eq("user_id", userId);
-    const paths = (photos || []).map((p) => p.storage_path).filter(Boolean);
-    for (let i = 0; i < paths.length; i += 100) await supabase.storage.from("progress-photos").remove(paths.slice(i, i + 100));
-    await removeAllAvatars(userId);
-    // 2) Datos y cuenta
-    const { error: e } = await supabase.rpc("delete_my_account");
+    const { error: e } = await deleteMyAccount(userId);
     if (e) {
       setBusy(false);
       return setError(tr("No se pudo eliminar la cuenta: "));
