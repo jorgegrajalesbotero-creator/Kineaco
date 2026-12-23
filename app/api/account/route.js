@@ -112,6 +112,7 @@ export async function DELETE(request) {
 
   try {
     await removeFolder(auth.db, "progress-photos", auth.targetId);
+    await removeFolder(auth.db, "meal-photos", auth.targetId);
     await removeFolder(auth.db, "avatars", auth.targetId);
   } catch {
     // si falla Storage, igual se borra la cuenta

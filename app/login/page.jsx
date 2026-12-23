@@ -45,7 +45,11 @@ export default function LoginPage() {
     } else if (mode === "login") {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setError(friendlyAuthError(error));
-      else window.location.href = "/"; // redirige a la home al loguearse
+      else {
+        // Solo se acepta volver a la página de eliminar cuenta (nunca a otra dirección externa)
+        const next = new URLSearchParams(window.location.search).get("next");
+        window.location.href = next === "/eliminar-cuenta" ? "/eliminar-cuenta" : "/"; // si no, a la home
+      }
     } else {
       const consentError = validateConsent(consent);
       if (consentError) {
