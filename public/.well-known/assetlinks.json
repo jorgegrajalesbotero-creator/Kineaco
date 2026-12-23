@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.kineaco.app",
+      "sha256_cert_fingerprints": [
+        "71:27:DF:D0:AF:D2:29:9F:90:0F:50:54:01:BE:56:10:6D:69:DE:F1:42:6C:A2:CB:49:62:36:F4:BD:1F:B0:0B"
+      ]
+    }
+  }
+]
